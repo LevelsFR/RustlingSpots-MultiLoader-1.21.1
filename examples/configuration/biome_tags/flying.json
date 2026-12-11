@@ -1,0 +1,9 @@
+{
+  "format_version": 2,
+  "replace": false,
+  "unrestricted": false,
+  "values": [
+    "examplemod:custom_mountain_biome",
+    "#examplemod:rustling_flying_biomes"
+  ]
+}

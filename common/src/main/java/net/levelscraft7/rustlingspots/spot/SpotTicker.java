@@ -28,13 +28,13 @@ public class SpotTicker {
     private void tickLevel(ServerLevel level) {
         if (!RustlingSpotsServerConfig.GENERAL.enabled()) {
             List<RustlingSpot> toRemove = new ArrayList<>(RustlingSpotService.MANAGER.getAll(level.dimension()));
-            toRemove.forEach(spot -> removeSpot(level, spot, RustlingSpotLifecycleEvent.RemovalReason.CLEANUP, null));
+            toRemove.forEach(spot -> removeSpot(level, spot, RustlingSpotLifecycleEvent.RemovalReason.CONFIGURATION, null));
             return;
         }
 
         if (!CobblemonRaidDensCompat.shouldAllowSpots(level)) {
             List<RustlingSpot> toRemove = new ArrayList<>(RustlingSpotService.MANAGER.getAll(level.dimension()));
-            toRemove.forEach(spot -> removeSpot(level, spot, RustlingSpotLifecycleEvent.RemovalReason.CLEANUP, null));
+            toRemove.forEach(spot -> removeSpot(level, spot, RustlingSpotLifecycleEvent.RemovalReason.CONFIGURATION, null));
             return;
         }
 

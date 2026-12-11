@@ -2,9 +2,10 @@ package net.levelscraft7.rustlingspots.client;
 
 import net.levelscraft7.rustlingspots.network.packet.RustlingSpotSpawnPacket;
 import net.levelscraft7.rustlingspots.network.packet.RustlingSpotSyncPacket;
+import net.levelscraft7.rustlingspots.api.client.RustlingSpotClientApi;
+import net.levelscraft7.rustlingspots.api.client.RustlingSpotClientView;
 import net.levelscraft7.rustlingspots.spot.RustlingSoundResolver;
 import net.levelscraft7.rustlingspots.spot.RustlingSpotFamily;
-import net.levelscraft7.rustlingspots.spot.WeightedParticleReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -18,7 +19,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -73,50 +73,52 @@ public final class RustlingSpotClientHandler {
     }
 
     static final class ClientSpot {
-        private final UUID id;
-        private final BlockPos pos;
-        private final RustlingSpotFamily family;
-        private final int ambientVariant;
+        private final RustlingSpotClientView view;
         private final SoundEvent ambientSound;
-        private final boolean shiny;
-        private final List<WeightedParticleReference> particles;
         private boolean approachCuePlayed;
 
         private ClientSpot(RustlingSpotSpawnPacket packet, boolean playApproachCue) {
-            this.id = packet.id();
-            this.pos = packet.pos();
-            this.family = packet.family();
-            this.ambientVariant = packet.ambientVariant();
-            this.ambientSound = packet.ambientSoundId() == null
-                    ? null : BuiltInRegistries.SOUND_EVENT.getOptional(packet.ambientSoundId()).orElse(null);
-            this.shiny = packet.shiny();
-            this.particles = packet.particles() == null ? List.of() : List.copyOf(packet.particles());
+            this.view = new RustlingSpotClientView(packet.id(), packet.pos(), packet.family(),
+                    packet.ambientVariant(), packet.shiny(), packet.particles(),
+                    java.util.Optional.ofNullable(packet.ambientSoundId()),
+                    java.util.Optional.ofNullable(packet.definitionId()), packet.origin(),
+                    java.util.Optional.ofNullable(packet.sourceId()), packet.renderShadow());
+            this.ambientSound = view.ambientSoundId().map(soundId ->
+                    BuiltInRegistries.SOUND_EVENT.getOptional(soundId).orElse(null)).orElse(null);
             this.approachCuePlayed = !playApproachCue;
         }
 
         BlockPos getPos() {
-            return pos;
+            return view.position();
         }
 
         RustlingSpotFamily getFamily() {
-            return family;
+            return view.family();
         }
 
         boolean isShiny() {
-            return shiny;
+            return view.shiny();
+        }
+
+        boolean shouldRenderShadow() {
+            return view.renderShadow();
         }
 
         private void tick(long gameTime, LocalPlayer player) {
             if (gameTime % 10 == 0) {
-                RustlingParticles.spawn(family, pos, shiny, particles);
+                if (!RustlingSpotClientApi.renderCustomParticles(view)) {
+                    RustlingParticles.spawn(view.family(), view.position(), view.shiny(), view.particles());
+                }
             }
             if (!approachCuePlayed && player != null
-                    && player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) <= 64.0D) {
+                    && player.distanceToSqr(view.position().getX() + 0.5D, view.position().getY() + 0.5D,
+                    view.position().getZ() + 0.5D) <= 64.0D) {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.level != null) {
                     float pitch = 0.92F + mc.level.random.nextFloat() * 0.16F;
-                    mc.level.playLocalSound(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
-                            ambientSound != null ? ambientSound : RustlingSoundResolver.ambientVariant(ambientVariant),
+                    mc.level.playLocalSound(view.position().getX() + 0.5D, view.position().getY() + 0.5D,
+                            view.position().getZ() + 0.5D,
+                            ambientSound != null ? ambientSound : RustlingSoundResolver.ambientVariant(view.ambientVariant()),
                             SoundSource.AMBIENT, 0.22F, pitch, false);
                     approachCuePlayed = true;
                 }

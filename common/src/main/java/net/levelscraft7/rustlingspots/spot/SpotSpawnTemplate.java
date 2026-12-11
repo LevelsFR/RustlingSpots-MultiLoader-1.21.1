@@ -22,7 +22,8 @@ public record SpotSpawnTemplate(
         int weight,
         List<WeightedParticleReference> particles,
         boolean custom,
-        String rewardOriginTranslationKey
+        String rewardOriginTranslationKey,
+        boolean renderShadow
 ) {
     public SpotSpawnTemplate {
         if (spotId == null) {
@@ -48,7 +49,16 @@ public record SpotSpawnTemplate(
     public SpotSpawnTemplate(ResourceLocation spotId, RustlingSpotFamily visualFamily, String pokemonFamily,
                              String lootFamily, String displayName, int priority, int weight,
                              List<WeightedParticleReference> particles, boolean custom) {
-        this(spotId, visualFamily, pokemonFamily, lootFamily, displayName, priority, weight, particles, custom, null);
+        this(spotId, visualFamily, pokemonFamily, lootFamily, displayName, priority, weight,
+                particles, custom, null, true);
+    }
+
+    public SpotSpawnTemplate(ResourceLocation spotId, RustlingSpotFamily visualFamily, String pokemonFamily,
+                             String lootFamily, String displayName, int priority, int weight,
+                             List<WeightedParticleReference> particles, boolean custom,
+                             String rewardOriginTranslationKey) {
+        this(spotId, visualFamily, pokemonFamily, lootFamily, displayName, priority, weight,
+                particles, custom, rewardOriginTranslationKey, true);
     }
 
     public static SpotSpawnTemplate builtIn(RustlingSpotFamily family) {
@@ -79,7 +89,7 @@ public record SpotSpawnTemplate(
                                    int ambientVariant, boolean shiny, ResourceLocation ambientSoundId,
                                    int lifetimeTicks, ResourceLocation sourceId) {
         return createSpot(id, dimension, position, createdTick, ambientVariant, shiny, ambientSoundId,
-                lifetimeTicks, sourceId, false, 0.0D, true, null);
+                lifetimeTicks, sourceId, false, 0.0D, true, null, true);
     }
 
     public RustlingSpot createSpot(UUID id, ResourceKey<Level> dimension, BlockPos position, long createdTick,
@@ -87,6 +97,16 @@ public record SpotSpawnTemplate(
                                    int lifetimeTicks, ResourceLocation sourceId, boolean external,
                                    double sameSourceSpacingBlocks, boolean despawnWhenNoPlayers,
                                    RustlingSpotRewardChances rewardChances) {
+        return createSpot(id, dimension, position, createdTick, ambientVariant, shiny, ambientSoundId,
+                lifetimeTicks, sourceId, external, sameSourceSpacingBlocks, despawnWhenNoPlayers,
+                rewardChances, true);
+    }
+
+    public RustlingSpot createSpot(UUID id, ResourceKey<Level> dimension, BlockPos position, long createdTick,
+                                   int ambientVariant, boolean shiny, ResourceLocation ambientSoundId,
+                                   int lifetimeTicks, ResourceLocation sourceId, boolean external,
+                                   double sameSourceSpacingBlocks, boolean despawnWhenNoPlayers,
+                                   RustlingSpotRewardChances rewardChances, boolean renderShadow) {
         return new RustlingSpot(
                 id,
                 dimension,
@@ -108,7 +128,8 @@ public record SpotSpawnTemplate(
                 sameSourceSpacingBlocks,
                 despawnWhenNoPlayers,
                 rewardChances,
-                rewardOriginTranslationKey
+                rewardOriginTranslationKey,
+                renderShadow
         );
     }
 }

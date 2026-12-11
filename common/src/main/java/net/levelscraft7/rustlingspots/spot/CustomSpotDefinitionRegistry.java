@@ -190,6 +190,7 @@ public final class CustomSpotDefinitionRegistry {
         ResourceLocation ambientSoundId = parseAmbientSound(id, optionalString(root, "ambient_sound"));
         RustlingSpotRewardChances rewardChances = parseRewardChances(id, root.get("reward_chances"));
         String rewardOriginTranslationKey = parseRewardOriginTranslationKey(id, root.get("reward_origin_translation_key"));
+        boolean renderShadow = parseRenderShadow(root);
         SpotSpawnTemplate template = new SpotSpawnTemplate(
                 id,
                 visualFamily,
@@ -200,10 +201,22 @@ public final class CustomSpotDefinitionRegistry {
                 weight,
                 particles,
                 true,
-                rewardOriginTranslationKey
+                rewardOriginTranslationKey,
+                renderShadow
         );
         return Optional.of(new CustomSpotDefinition(template, dimensions, blocks, biomes, spawnMode,
                 ambientSoundId, rewardChances));
+    }
+
+    static boolean parseRenderShadow(JsonObject root) {
+        JsonElement element = root.get("render_shadow");
+        if (element == null || element.isJsonNull()) {
+            return true;
+        }
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+            throw new JsonParseException("render_shadow must be a boolean");
+        }
+        return element.getAsBoolean();
     }
 
     private static String parseRewardOriginTranslationKey(ResourceLocation id, JsonElement element) {

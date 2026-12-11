@@ -1,0 +1,6 @@
+{
+  "blacklisted_dimensions": [
+    "cobblesafari:*",
+    "examplemod:challenge_dimension"
+  ]
+}

@@ -2,6 +2,10 @@ package net.levelscraft7.rustlingspots.spot;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 import dev.architectury.platform.Platform;
 import net.levelscraft7.rustlingspots.api.RustlingSpotAddonApi;
@@ -355,13 +359,7 @@ public final class LootPoolService {
 
             List<LootEntry> entries = new ArrayList<>(GLOBAL_POOL);
             try (InputStreamReader reader = new InputStreamReader(entry.getValue().open(), StandardCharsets.UTF_8)) {
-                LootEntryData[] data = GSON.fromJson(reader, LootEntryData[].class);
-                if (data != null) {
-                    for (LootEntryData lootData : data) {
-                        toEntry(lootData).ifPresent(entries::add);
-                    }
-                }
-
+                entries.addAll(readLootEntries(reader, "datapack loot family " + familyKey));
                 entries = mergeDuplicateEntries(entries);
                 if (!entries.isEmpty()) {
                     DATAPACK_POOLS.put(familyKey, entries);
@@ -396,45 +394,20 @@ public final class LootPoolService {
         }
 
         if (player == null || spot == null || !RustlingSpotAddonApi.hasRewardWeightModifiers()) {
-            int totalWeight = pool.stream().mapToInt(LootEntry::weight).sum();
-            if (totalWeight <= 0) {
-                return ItemStack.EMPTY;
-            }
-
-            int roll = random.nextInt(totalWeight);
-            int accumulator = 0;
-            for (LootEntry entry : pool) {
-                accumulator += entry.weight();
-                if (roll < accumulator) {
-                    return createStack(entry, random);
-                }
-            }
-            return ItemStack.EMPTY;
+            int selected = WeightedRoll.selectIndex(random, pool.stream().mapToLong(LootEntry::weight).toArray());
+            return selected < 0 ? ItemStack.EMPTY : createStack(pool.get(selected), random);
         }
 
         int[] weights = new int[pool.size()];
-        long totalWeight = 0L;
         for (int index = 0; index < pool.size(); index++) {
             LootEntry entry = pool.get(index);
             weights[index] = RustlingSpotAddonApi.modifyRewardWeight(player, spot,
                     RustlingSpotRewardWeightEvent.Type.ITEM,
-                    BuiltInRegistries.ITEM.getKey(entry.item()).toString(), entry.weight());
-            totalWeight += weights[index];
+                    BuiltInRegistries.ITEM.getKey(entry.item()).toString(),
+                    (int) Math.min(entry.weight(), Integer.MAX_VALUE));
         }
-        if (totalWeight <= 0L) {
-            return ItemStack.EMPTY;
-        }
-
-        long roll = WeightedRoll.nextLong(random, totalWeight);
-        long accumulator = 0L;
-        for (int index = 0; index < pool.size(); index++) {
-            accumulator += weights[index];
-            if (roll < accumulator) {
-                return createStack(pool.get(index), random);
-            }
-        }
-
-        return ItemStack.EMPTY;
+        int selected = WeightedRoll.selectIndex(random, weights);
+        return selected < 0 ? ItemStack.EMPTY : createStack(pool.get(selected), random);
     }
 
     private static ItemStack createStack(LootEntry entry, RandomSource random) {
@@ -524,22 +497,74 @@ public final class LootPoolService {
     }
 
     private static List<LootEntry> readLootFile(Path path, String label) {
-        List<LootEntry> parsed = new ArrayList<>();
         try (Reader reader = Files.newBufferedReader(path)) {
-            LootEntryData[] data = GSON.fromJson(reader, LootEntryData[].class);
-            if (data != null) {
-                for (LootEntryData lootData : data) {
-                    toEntry(lootData).ifPresent(parsed::add);
-                }
-            }
+            return readLootEntries(reader, label + " at " + path);
         } catch (IOException | JsonParseException e) {
             LOGGER.warn("Failed to read {} from {}", label, path, e);
+        }
+        return List.of();
+    }
+
+    private static List<LootEntry> readLootEntries(Reader reader, String label) {
+        List<LootEntry> parsed = new ArrayList<>();
+        JsonElement root = JsonParser.parseReader(reader);
+        if (root == null || !root.isJsonArray()) {
+            LOGGER.warn("[Rustling Spots] Invalid {}: expected a JSON array; no entries loaded", label);
+            return parsed;
+        }
+        JsonArray array = root.getAsJsonArray();
+        for (int index = 0; index < array.size(); index++) {
+            JsonElement element = array.get(index);
+            if (element == null || !element.isJsonObject()) {
+                LOGGER.warn("[Rustling Spots] Invalid {} entry {}: expected an object; skipped", label, index);
+                continue;
+            }
+            JsonObject object = element.getAsJsonObject();
+            String integerError = integerFieldError(object, "weight", true);
+            if (integerError == null) integerError = integerFieldError(object, "min", false);
+            if (integerError == null) integerError = integerFieldError(object, "max", false);
+            if (integerError != null) {
+                LOGGER.warn("[Rustling Spots] Invalid {} entry {}: {}; skipped", label, index, integerError);
+                continue;
+            }
+            try {
+                LootEntryData data = GSON.fromJson(element, LootEntryData.class);
+                Optional<LootEntry> entry = toEntry(data);
+                if (entry.isPresent()) {
+                    parsed.add(entry.get());
+                } else {
+                    LOGGER.warn("[Rustling Spots] Invalid {} entry {}: item, amount range or weight is invalid; skipped", label, index);
+                }
+            } catch (JsonParseException | IllegalStateException exception) {
+                LOGGER.warn("[Rustling Spots] Invalid {} entry {}: {}; skipped", label, index, exception.getMessage());
+            }
         }
         return parsed;
     }
 
+    private static String integerFieldError(JsonObject object, String field, boolean weight) {
+        JsonElement value = object.get(field);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            return "'" + field + "' must be an integer";
+        }
+        try {
+            java.math.BigInteger number = new java.math.BigDecimal(value.getAsString()).toBigIntegerExact();
+            if (number.compareTo(java.math.BigInteger.valueOf(Integer.MIN_VALUE)) < 0
+                    || number.compareTo(java.math.BigInteger.valueOf(Integer.MAX_VALUE)) > 0) {
+                return "'" + field + "' must be within the supported 32-bit integer range";
+            }
+        } catch (NumberFormatException | ArithmeticException exception) {
+            return weight ? "fractional weights are unsupported; use a whole-number weight"
+                    : "'" + field + "' must be a whole number";
+        }
+        return null;
+    }
+
     private static Optional<LootEntry> toEntry(LootEntryData data) {
-        if (data == null || data.item == null || data.weight <= 0) {
+        if (data == null || data.item == null || data.weight <= 0 || data.min < 1 || data.max < data.min) {
             return Optional.empty();
         }
 
@@ -555,27 +580,25 @@ public final class LootPoolService {
             return Optional.empty();
         }
 
-        int min = Math.max(1, data.min);
-        int max = Math.max(min, data.max);
-        return Optional.of(new LootEntry(item, min, max, data.weight));
+        return Optional.of(new LootEntry(item, data.min, data.max, data.weight));
     }
 
     private static List<LootEntry> mergeDuplicateEntries(List<LootEntry> entries) {
-        Map<LootEntryKey, Integer> mergedWeights = new LinkedHashMap<>();
+        Map<LootEntryKey, Long> mergedWeights = new LinkedHashMap<>();
         for (LootEntry entry : entries) {
             LootEntryKey key = new LootEntryKey(entry.item(), entry.min(), entry.max());
-            mergedWeights.merge(key, entry.weight(), Integer::sum);
+            WeightedRoll.mergeWeight(mergedWeights, key, entry.weight());
         }
 
         List<LootEntry> merged = new ArrayList<>(mergedWeights.size());
-        for (Map.Entry<LootEntryKey, Integer> entry : mergedWeights.entrySet()) {
+        for (Map.Entry<LootEntryKey, Long> entry : mergedWeights.entrySet()) {
             LootEntryKey key = entry.getKey();
             merged.add(new LootEntry(key.item(), key.min(), key.max(), entry.getValue()));
         }
         return merged;
     }
 
-    private record LootEntry(Item item, int min, int max, int weight) {
+    private record LootEntry(Item item, int min, int max, long weight) {
     }
 
     private record LootEntryKey(Item item, int min, int max) {

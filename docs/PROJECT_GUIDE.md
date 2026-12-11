@@ -2,11 +2,11 @@
 
 Temporary exploration encounters inspired by Pokémon Black and White rustling grass.
 
-Source and publication snapshot: **2026-11-27**. This guide describes the checked-out source; a download page can contain an earlier release.
+Release source snapshot: **2026-12-11**. This guide describes the 6.1 release source; the JARs are built locally and published separately by the project owner.
 
 ## Status and official links
 
-- [Source repository](https://github.com/LevelsFR/RustlingSpots-MultiLoader-1.21.1/tree/levelsfr/v6.1-development) (public).
+- [Source repository](https://github.com/LevelsFR/RustlingSpots-MultiLoader-1.21.1/tree/master) (public).
 - [CurseForge](https://www.curseforge.com/minecraft/mc-mods/rustling-spots) — published project verified under LevelsFR.
 - [Modrinth](https://modrinth.com/mod/cobblemon-rustling-spots) — approved project in the LevelsFR profile.
 
@@ -26,7 +26,7 @@ Source and publication snapshot: **2026-11-27**. This guide describes the checke
 | Source version | `6.1` |
 | Minecraft baseline | `1.21.1` |
 | JDK | `21` |
-| Active branch | `levelsfr/v6.1-development` |
+| Active branch | `master` |
 
 | Loader | Dependency | Declared constraint | Requirement |
 | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ These values are field initializers from the current configuration classes. Nest
 - `max_spots_per_player = 8`
 - `max_spots_total = 64`
 - `allow_cobblemon_raid_den_dimensions = true`
+- `blacklisted_dimensions = []` (exact dimension IDs or `namespace:*` patterns)
 - `shiny_spot_chance = 0.0025D`
 - `announce_shiny_finds_globally = true`
 - `enable_empty_spots = true`
@@ -121,6 +122,10 @@ These values are field initializers from the current configuration classes. Nest
 - `item_reward_volume = 0.4D`
 
 Keep world data and player data with the matching world backup. Use the mod-specific reload/configuration route documented in the main README; changing an arbitrary file does not imply live reloading. Do not copy development-world data into the source repository.
+
+`config/rustlingspots/biome_tags/<family>.json` is a versioned family allowlist. Version 2 `replace:true` uses only `values` (an empty array denies all biomes); `replace:false` adds values to the built-in list. Legacy non-empty lists are migrated as replacements; the first backup uses `.v1.bak`, with numbered backups such as `.v1.2.bak` if that file already exists. Legacy empty lists preserve their previous unrestricted meaning. Invalid biome configuration denies that family rather than opening it.
+
+Pokemon and loot weights remain whole positive integers. Pool readers report and skip invalid individual entries, including fractional weights, while keeping valid sibling entries. A malformed pool file is left in place and contributes no entries from that file; missing defaults are written only for absent files. Unknown species, forms and items are validated against the loaded game registries rather than a second registry.
 
 ## Source map
 

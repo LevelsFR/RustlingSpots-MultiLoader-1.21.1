@@ -7,7 +7,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
-import net.levelscraft7.rustlingspots.compat.CobblemonRaidDensCompat;
 import net.levelscraft7.rustlingspots.config.RustlingSpotsServerConfig;
 import net.levelscraft7.rustlingspots.network.packet.RustlingMessagePreferencesS2CPacket;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
@@ -31,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -217,8 +217,9 @@ public final class RustlingSpotCommands {
         ServerPlayer player = source.getPlayerOrException();
         ServerLevel level = player.serverLevel();
 
-        if (!CobblemonRaidDensCompat.shouldAllowSpots(level)) {
-            source.sendFailure(Component.literal("Rustling Spots is disabled in Cobblemon Raid Dens dimensions by config."));
+        Optional<String> blockedReason = RustlingDimensionPolicy.blockedReason(level);
+        if (blockedReason.isPresent()) {
+            source.sendFailure(Component.literal("Rustling Spots is disabled in this dimension: " + blockedReason.get() + "."));
             return 0;
         }
 
@@ -241,7 +242,8 @@ public final class RustlingSpotCommands {
                 .flatMap(CustomSpotDefinition::rewardChances)
                 .orElse(null);
         RustlingSpot spot = template.createSpot(id, level.dimension(), pos, level.getGameTime(),
-                variant, shiny, ambientSoundId, 0, null, false, 0.0D, true, rewardChances);
+                variant, shiny, ambientSoundId, 0, null, false, 0.0D, true, rewardChances,
+                template.renderShadow());
         if (!RustlingSpotLifecycleService.add(level, spot)) {
             source.sendFailure(Component.literal("A rustling spot with the generated id already exists."));
             return 0;
@@ -271,7 +273,7 @@ public final class RustlingSpotCommands {
                         }
 
                         // Server resources already invoked the datapack reload listeners above.
-                        RustlingSpotsReloadService.reloadAll();
+                        RustlingSpotsReloadService.reloadAll(source.getServer());
                         source.sendSuccess(() -> Component.literal("Rustling Spots configs, family rules, loot pools, Pokemon pools, and custom spot definitions reloaded."), true);
                     })
             );

@@ -13,4 +13,7 @@ After installing or changing the pack, run /reload. The external-only definition
 intentionally unavailable to natural spawns and the admin spawn command; it appears
 when an addon calls RustlingSpotAddonApi.createSpot with the definition ID above.
 
+The server's blacklisted_dimensions setting still applies to addon-created spots. Exact IDs and
+namespace wildcards (for example, cobblesafari:*) reject creation and remove active spots on reload.
+
 See docs/addon-api-guide-en.md for Java integration.

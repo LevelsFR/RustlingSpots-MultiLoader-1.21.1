@@ -1,6 +1,7 @@
 package net.levelscraft7.rustlingspots.compat;
 
 import net.levelscraft7.rustlingspots.config.RustlingSpotsServerConfig;
+import net.levelscraft7.rustlingspots.spot.RustlingDimensionPolicy;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
@@ -15,10 +16,7 @@ public final class CobblemonRaidDensCompat {
     }
 
     public static boolean shouldAllowSpots(ServerLevel level) {
-        if (RustlingSpotsServerConfig.GENERAL.allowCobblemonRaidDenDimensions()) {
-            return true;
-        }
-        return !isRaidDimension(level);
+        return RustlingDimensionPolicy.allows(level);
     }
 
     public static boolean isRaidDimension(ServerLevel level) {

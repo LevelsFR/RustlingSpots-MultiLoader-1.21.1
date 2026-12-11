@@ -1,11 +1,15 @@
 package net.levelscraft7.rustlingspots.config;
 
 import net.levelscraft7.rustlingspots.spot.RustlingSpotFamily;
+import net.levelscraft7.rustlingspots.spot.RustlingDimensionPolicy;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Loader-neutral copy of every setting controlled by the in-game Cloth Config screen.
@@ -22,6 +26,7 @@ public record RustlingServerConfigSnapshot(
         int maxSpotsPerPlayer,
         int maxSpotsTotal,
         boolean allowCobblemonRaidDenDimensions,
+        List<String> blacklistedDimensions,
         double shinySpotChance,
         boolean announceShinyFindsGlobally,
         boolean enableEmptySpots,
@@ -43,6 +48,9 @@ public record RustlingServerConfigSnapshot(
 ) {
     public RustlingServerConfigSnapshot {
         familySpawnRates = Map.copyOf(familySpawnRates);
+        blacklistedDimensions = blacklistedDimensions == null
+                ? List.of()
+                : Collections.unmodifiableList(new ArrayList<>(blacklistedDimensions));
     }
 
     public static RustlingServerConfigSnapshot current() {
@@ -66,6 +74,7 @@ public record RustlingServerConfigSnapshot(
                 general.max_spots_per_player,
                 general.max_spots_total,
                 general.allow_cobblemon_raid_den_dimensions,
+                general.blacklisted_dimensions == null ? List.of() : general.blacklisted_dimensions,
                 general.shiny_spot_chance,
                 general.announce_shiny_finds_globally,
                 general.enable_empty_spots,
@@ -96,6 +105,12 @@ public record RustlingServerConfigSnapshot(
         if (!inRange(outsideWaterUnderwaterChance, 0.0D, 1.0D)) return Optional.of("outside_water_underwater_chance must be between 0 and 1");
         if (!inRange(maxSpotsPerPlayer, 1, 256)) return Optional.of("max_spots_per_player must be between 1 and 256");
         if (!inRange(maxSpotsTotal, 1, 2048)) return Optional.of("max_spots_total must be between 1 and 2048");
+        if (blacklistedDimensions.size() > 256) return Optional.of("blacklisted_dimensions can contain at most 256 entries");
+        for (String pattern : blacklistedDimensions) {
+            if (pattern == null || pattern.length() > 256) return Optional.of("dimension blacklist entries must be at most 256 characters");
+            Optional<String> patternError = RustlingDimensionPolicy.validate(pattern);
+            if (patternError.isPresent()) return Optional.of("invalid blacklisted_dimensions entry '" + pattern + "': " + patternError.get());
+        }
         if (!inRange(shinySpotChance, 0.0D, 1.0D)) return Optional.of("shiny_spot_chance must be between 0 and 1");
         if (!inRange(emptySpotChance, 0.0D, 0.05D)) return Optional.of("empty_spot_chance must be between 0 and 0.05");
         if (!inRange(minRewardRolls, 1, 16) || !inRange(maxRewardRolls, 1, 16)) return Optional.of("reward rolls must be between 1 and 16");
@@ -133,6 +148,7 @@ public record RustlingServerConfigSnapshot(
         general.max_spots_per_player = maxSpotsPerPlayer;
         general.max_spots_total = maxSpotsTotal;
         general.allow_cobblemon_raid_den_dimensions = allowCobblemonRaidDenDimensions;
+        general.blacklisted_dimensions = new ArrayList<>(blacklistedDimensions);
         general.shiny_spot_chance = shinySpotChance;
         general.announce_shiny_finds_globally = announceShinyFindsGlobally;
         general.enable_empty_spots = enableEmptySpots;
@@ -177,6 +193,10 @@ public record RustlingServerConfigSnapshot(
         buf.writeVarInt(maxSpotsPerPlayer);
         buf.writeVarInt(maxSpotsTotal);
         buf.writeBoolean(allowCobblemonRaidDenDimensions);
+        buf.writeVarInt(blacklistedDimensions.size());
+        for (String pattern : blacklistedDimensions) {
+            buf.writeUtf(pattern, 256);
+        }
         buf.writeDouble(shinySpotChance);
         buf.writeBoolean(announceShinyFindsGlobally);
         buf.writeBoolean(enableEmptySpots);
@@ -211,6 +231,14 @@ public record RustlingServerConfigSnapshot(
         int maxSpotsPerPlayer = buf.readVarInt();
         int maxSpotsTotal = buf.readVarInt();
         boolean allowRaidDenDimensions = buf.readBoolean();
+        int blacklistSize = buf.readVarInt();
+        if (blacklistSize < 0 || blacklistSize > 256) {
+            throw new IllegalArgumentException("Invalid dimension blacklist size: " + blacklistSize);
+        }
+        List<String> blacklistedDimensions = new ArrayList<>(blacklistSize);
+        for (int index = 0; index < blacklistSize; index++) {
+            blacklistedDimensions.add(buf.readUtf(256));
+        }
         double shinySpotChance = buf.readDouble();
         boolean announceShiny = buf.readBoolean();
         boolean enableEmptySpots = buf.readBoolean();
@@ -235,7 +263,7 @@ public record RustlingServerConfigSnapshot(
         return new RustlingServerConfigSnapshot(enabled, loggingEnabled, minDistanceBetweenSpots, spotLifetimeTicks,
                 interactionRadius, interactionVerticalAllowance, playerSpotRadius, outsideWaterUnderwaterChance,
                 maxSpotsPerPlayer, maxSpotsTotal,
-                allowRaidDenDimensions, shinySpotChance, announceShiny, enableEmptySpots, emptySpotChance,
+                allowRaidDenDimensions, blacklistedDimensions, shinySpotChance, announceShiny, enableEmptySpots, emptySpotChance,
                 enableMultipleRolls, minRewardRolls, maxRewardRolls, allowMultiplePokemon, mixedRewardChance,
                 pokemonEnabled, encounterChance, defaultShinyChance, minLevel, maxLevel, typedSpawnRules,
                 pokemonSpawnVolume, itemRewardVolume, rates);

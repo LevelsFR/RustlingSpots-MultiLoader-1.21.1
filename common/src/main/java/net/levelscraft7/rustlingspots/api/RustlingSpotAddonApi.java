@@ -9,6 +9,7 @@ import net.levelscraft7.rustlingspots.spot.RustlingSpotService;
 import net.levelscraft7.rustlingspots.spot.RustlingSpotFamily;
 import net.levelscraft7.rustlingspots.config.RustlingSpotsServerConfig;
 import net.levelscraft7.rustlingspots.compat.CobblemonRaidDensCompat;
+import net.levelscraft7.rustlingspots.spot.RustlingDimensionPolicy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Public addon entry point for server-side rustling spot interaction hooks.
@@ -142,7 +144,7 @@ public final class RustlingSpotAddonApi {
                 RustlingSoundResolver.indexForFamily(template.visualFamily()), shiny,
                 definition.ambientSoundId().orElse(null), options.lifetimeTicks(), options.sourceId(),
                 true, options.sameSourceSpacingBlocks(), options.despawnWhenNoPlayers(),
-                definition.rewardChances().orElse(null));
+                definition.rewardChances().orElse(null), template.renderShadow());
         return RustlingSpotLifecycleService.add(level, spot) ? Optional.of(spot) : Optional.empty();
     }
 
@@ -167,13 +169,22 @@ public final class RustlingSpotAddonApi {
 
     /** Removes an active spot and sends the native client removal packet. */
     public static boolean removeSpot(ServerLevel level, UUID spotId) {
+        return removeSpot(level, spotId, RustlingSpotLifecycleEvent.RemovalReason.ADDON);
+    }
+
+    /** Removes an active spot with an explicit addon or administrative removal reason. */
+    public static boolean removeSpot(ServerLevel level, UUID spotId,
+                                      RustlingSpotLifecycleEvent.RemovalReason reason) {
         if (level == null || spotId == null || !level.getServer().isSameThread()) {
+            return false;
+        }
+        if (reason != RustlingSpotLifecycleEvent.RemovalReason.ADDON
+                && reason != RustlingSpotLifecycleEvent.RemovalReason.ADMINISTRATIVE) {
             return false;
         }
         return RustlingSpotService.MANAGER.get(level.dimension(), spotId)
                 .filter(spot -> !isCallbackInProgress(spot))
-                .map(spot -> RustlingSpotLifecycleService.remove(level, spot,
-                        RustlingSpotLifecycleEvent.RemovalReason.ADDON, null))
+                .map(spot -> RustlingSpotLifecycleService.remove(level, spot, reason, null))
                 .orElse(false);
     }
 
@@ -198,22 +209,37 @@ public final class RustlingSpotAddonApi {
         return !REWARD_WEIGHT_MODIFIERS.isEmpty();
     }
 
+    /** Returns the shared blacklist and Cobblemon Raid Dens eligibility policy for this dimension. */
+    public static boolean isDimensionAllowed(ServerLevel level) {
+        return level != null && RustlingDimensionPolicy.allows(level);
+    }
+
     /** Internal reward-pool hook. Modifier failures preserve the weight produced so far. */
     public static int modifyRewardWeight(ServerPlayer player, RustlingSpot spot,
                                          RustlingSpotRewardWeightEvent.Type type,
                                          String rewardId, int originalWeight) {
-        int weight = originalWeight;
+        int weight = clampRewardWeight(originalWeight);
         for (RustlingSpotRewardWeightModifier modifier : REWARD_WEIGHT_MODIFIERS) {
             try {
-                weight = modifier.modifyWeight(new RustlingSpotRewardWeightEvent(
-                        player, spot, type, rewardId, originalWeight, weight));
-                weight = Math.max(0, Math.min(weight, 1_000_000));
+                weight = applyRewardWeight(weight, currentWeight -> modifier.modifyWeight(
+                        new RustlingSpotRewardWeightEvent(
+                                player, spot, type, rewardId, originalWeight, currentWeight)));
             } catch (Exception exception) {
                 LOGGER.error("Rustling spot reward weight modifier failed for player {} {} {} (spotId={})",
                         player.getGameProfile().getName(), type, rewardId, spot.getSpotId(), exception);
             }
         }
         return weight;
+    }
+
+    static int clampRewardWeight(int weight) {
+        return Math.max(0, Math.min(weight, 1_000_000));
+    }
+
+    /** A zero result is terminal for this reward roll; subsequent modifiers are skipped. */
+    static int applyRewardWeight(int currentWeight, IntUnaryOperator modifier) {
+        int boundedWeight = clampRewardWeight(currentWeight);
+        return boundedWeight == 0 ? 0 : clampRewardWeight(modifier.applyAsInt(boundedWeight));
     }
 
     public static Optional<CustomSpotDefinition> getCustomSpotDefinition(

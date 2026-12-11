@@ -135,6 +135,18 @@ The screen contains Client, General, Pokémon, Rewards and Sounds, and Spot Fami
 
 Existing v4.x JSON settings are loaded and preserved automatically during the upgrade. They remain on disk only as the mod's persistence format; editing them manually is no longer the supported workflow. Pokémon pools, loot pools, surface/biome data and custom datapack spots remain advanced data-driven content rather than normal settings.
 
+The General category exposes a comma-separated dimension blacklist. Its JSON form is `blacklisted_dimensions` in `config/rustlingspots/rustlingspots-server.json`; use an exact ID or a namespace wildcard. The default is empty, so CobbleSafari is not disabled automatically. To exclude all CobbleSafari dimensions, use:
+
+```json
+"blacklisted_dimensions": ["cobblesafari:*"]
+```
+
+Explicit dimension exclusions take precedence over the existing Raid Dens option. Natural definitions, admin commands and addon API creations all follow the same policy. On reload, active spots in newly blacklisted dimensions are removed and their clients receive the regular removal sync.
+
+Built-in family biome rules use `config/rustlingspots/biome_tags/<family>.json`, format version 2. `replace: true` means only the IDs/tags in `values` are allowed; an empty list denies all biomes. `replace: false` adds those entries to the family's built-in biome list. Legacy non-empty files are migrated as replacements, preserving the existing allowlist. The first backup uses `<family>.json.v1.bak`; numbered suffixes such as `<family>.json.v1.2.bak` are used if it already exists. A legacy empty file is explicitly migrated as unrestricted to preserve its former behavior. Malformed files fail closed for that family; invalid entries are logged and skipped without deleting the user's file. Valid optional-mod IDs and tags are retained even when the mod is absent. Underwater uses Water's built-in biome list.
+
+Natural Flying spots now require a configured non-air support block, exposed sky and air clearance. Candidate positions are checked against the active dimension's actual build range; an empty column cannot produce a spot at the height limit. This addresses air-only dimensions such as CobbleSafari's Dungeon Paris without hard-coding that mod. See the [pinned Dungeon Paris dimension](https://raw.githubusercontent.com/maxigregrze/CobbleSafari/0ed65564d9a2d4642f6b0acfe403c164bcf9fbc5/common/src/main/resources/data/cobblesafari/dimension/dungeon_paris.json) and its [dimension type](https://raw.githubusercontent.com/maxigregrze/CobbleSafari/0ed65564d9a2d4642f6b0acfe403c164bcf9fbc5/common/src/main/resources/data/cobblesafari/dimension_type/dungeon_paris_type.json).
+
 ### Safer config recovery in v4.3
 
 Starting with v4.3, invalid legacy JSON configuration files are backed up with an `.invalid.bak` suffix before valid defaults are regenerated.
@@ -250,6 +262,8 @@ RustlingSpotAddonApi.registerLifecycleCallback(event -> handle(event));
 
 For event-scoped clusters, pass `RustlingSpotSpawnOptions` with a same-source spacing and `despawnWhenNoPlayers` policy. When early despawn is disabled, the spot stays registered through chunk unload until its lifetime expires, but cannot be interacted with until the chunk loads again. Definitions may also specify `reward_chances`; reward weight callbacks can adjust Pokémon or item entries for a player. Interactions are claimed once before callbacks and reward resolution, and spectators cannot activate spots. Session-owned spots, cooldowns, preferences and datapack caches clear when the server stops; mod-level addon listeners remain registered. The existing interaction callback remains compatible and can return `PASS` to keep the normal Pokémon and loot rewards. See the [Addon API Guide](./addon-api-guide-en.md) and the [external-only example](../example_datapacks/external_only_spot_pack).
 
+Addon-created spots also obey `blacklisted_dimensions`; a blacklist added during reload removes matching active spots and emits their normal lifecycle and sync events.
+
 ### Datapack structure
 
 The custom system uses three main data folders:
@@ -306,6 +320,8 @@ Official example datapack downloads:
 - Fabric and NeoForge builds are maintained from the same multi-loader source tree
 - Spots can work across dimensions when their family rules or custom definitions match
 - Cobblemon Raid Dens dimension support can be allowed or disabled through configuration
+- Any dimension can be excluded with an exact ID or `namespace:*` through `blacklisted_dimensions`
+- Air-only dimensions are safe for natural Flying searches; no CobbleSafari dependency is required
 - Custom datapack spots are data-driven and do not require extra Java code
 
 ---

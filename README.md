@@ -95,7 +95,24 @@ All regular Rustling Spots settings are edited in game through **Cloth Config**:
 
 Cloth Config 15.x is therefore a required client dependency. Mod Menu remains the Fabric entry point for opening the screen.
 
-The existing v4.x JSON files under `config/rustlingspots/` are retained as internal persistence and are imported automatically. Players upgrading an existing installation keep their values; manual file editing is no longer the supported configuration workflow. Advanced Pokémon pools, loot pools and custom spot definitions remain data-driven content for modpack authors.
+The existing v4.x JSON files under `config/rustlingspots/` are retained as internal persistence and are imported automatically. Players upgrading an existing installation keep their values; Cloth Config is the normal settings workflow. Advanced Pokémon pools, loot pools, family biome rules and custom spot definitions remain data-driven content for modpack authors.
+
+Server administrators can exclude dimensions in `config/rustlingspots/rustlingspots-server.json` with `blacklisted_dimensions`. The setting is also available in the General category as a comma-separated field. It accepts exact dimension IDs and namespace wildcards; for example, `cobblesafari:*` blocks every dimension registered by CobbleSafari. The default is an empty list, and a blacklist match takes precedence over `allow_cobblemon_raid_den_dimensions`. Reloading removes active spots from newly excluded dimensions through normal lifecycle events and client synchronization.
+
+Per-family biome rules live at `config/rustlingspots/biome_tags/<family>.json`. Version 2 uses `replace: true` for a closed custom allowlist, including an empty list to deny every biome, and `replace: false` to add to that family's built-in biomes. Legacy customized lists are migrated as replacements so existing exclusions remain in force. The first backup uses `.v1.bak`; if it already exists, numbered backups such as `.v1.2.bak` are used.
+
+```json
+{
+  "format_version": 2,
+  "replace": true,
+  "unrestricted": false,
+  "values": ["cobblesafari:dungeon_paris_biome"]
+}
+```
+
+Malformed biome files fail closed for that family. Invalid individual entries are logged and skipped; syntactically valid optional-mod IDs and tags remain in the file even when their mods are absent. An empty legacy file is marked explicitly unrestricted during migration to preserve its previous behavior.
+
+Pokémon and loot JSON weights must be whole positive integers. A fractional or otherwise invalid pool entry is logged and skipped while valid entries in the same file remain active. A malformed whole file loads no entries from that file but is left untouched for repair; missing pool files receive defaults only when first created. Unknown species/forms or items are skipped by the existing registries and validation paths.
 
 ## Commands
 
@@ -141,6 +158,9 @@ Custom definitions can control:
 - Pokémon reward families
 - loot reward families
 - shiny behavior
+- an optional per-definition reward origin translation key
+
+Built-in Flying spots require a configured non-air support block, sky exposure and air clearance. Their natural search uses the active dimension's build limits and does not assign a spot to an empty air column.
 
 ## Documentation
 

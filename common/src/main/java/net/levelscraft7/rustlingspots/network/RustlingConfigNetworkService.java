@@ -33,7 +33,7 @@ public final class RustlingConfigNetworkService {
         }
 
         config.applyAndSave();
-        RustlingSpotsReloadService.reloadAll();
+        RustlingSpotsReloadService.reloadAll(player.server);
         LOGGER.info("[Rustling Spots] Server configuration updated in game by {}", player.getGameProfile().getName());
         for (ServerPlayer target : player.server.getPlayerList().getPlayers()) {
             sendSnapshot(target, target == player ? "config.rustlingspots.status.saved" : "");

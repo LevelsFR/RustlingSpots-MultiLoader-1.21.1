@@ -62,6 +62,9 @@ public final class RustlingSpotRenderer {
         int overlay = OverlayTexture.NO_OVERLAY;
 
         for (RustlingSpotClientHandler.ClientSpot spot : RustlingSpotClientHandler.activeSpots()) {
+            if (!spot.shouldRenderShadow()) {
+                continue;
+            }
             BlockPos pos = spot.getPos();
             RustlingSpotFamily family = spot.getFamily();
 

@@ -85,6 +85,7 @@
   "message.rustlingspots.origin.end": "La résonance de l’End",
   "config.rustlingspots.family.end": "Taux des spots de l’End",
   "message.rustlingspots.origin.geode": "La résonance de la géode",
-  "config.rustlingspots.family.geode": "Taux d'apparition des géodes"
+  "config.rustlingspots.family.geode": "Taux d'apparition des géodes",
+  "config.rustlingspots.option.blacklisted_dimensions": "Dimensions exclues (séparées par des virgules)"
 
 }

@@ -107,6 +107,11 @@ public final class RustlingSpotsClothConfigScreen {
         category.addEntry(entries.startBooleanToggle(key("allow_cobblemon_raid_den_dimensions"), draft.allowRaidDenDimensions)
                 .setDefaultValue(defaults.allow_cobblemon_raid_den_dimensions)
                 .setSaveConsumer(value -> draft.allowRaidDenDimensions = value).build());
+        category.addEntry(entries.startStrField(key("blacklisted_dimensions"), String.join(", ", draft.blacklistedDimensions))
+                .setDefaultValue("")
+                .setSaveConsumer(value -> draft.blacklistedDimensions = java.util.Arrays.stream(value.split(","))
+                        .map(String::trim).filter(entry -> !entry.isEmpty()).toList())
+                .build());
     }
 
     private static void addPokemonCategory(ConfigBuilder builder, ConfigEntryBuilder entries, Draft draft) {
@@ -206,6 +211,7 @@ public final class RustlingSpotsClothConfigScreen {
         double outsideWaterUnderwaterChance;
         int maxSpotsPerPlayer;
         int maxSpotsTotal;
+        java.util.List<String> blacklistedDimensions = java.util.List.of();
         boolean allowRaidDenDimensions;
         double shinySpotChance;
         boolean announceShinyGlobally;
@@ -238,6 +244,7 @@ public final class RustlingSpotsClothConfigScreen {
             maxSpotsPerPlayer = config.maxSpotsPerPlayer();
             maxSpotsTotal = config.maxSpotsTotal();
             allowRaidDenDimensions = config.allowCobblemonRaidDenDimensions();
+            blacklistedDimensions = config.blacklistedDimensions();
             shinySpotChance = config.shinySpotChance();
             announceShinyGlobally = config.announceShinyFindsGlobally();
             enableEmptySpots = config.enableEmptySpots();
@@ -262,7 +269,7 @@ public final class RustlingSpotsClothConfigScreen {
             return new RustlingServerConfigSnapshot(enabled, loggingEnabled, minDistanceBetweenSpots,
                     spotLifetimeTicks, interactionRadius, interactionVerticalAllowance, playerSpotRadius,
                     outsideWaterUnderwaterChance,
-                    maxSpotsPerPlayer, maxSpotsTotal, allowRaidDenDimensions, shinySpotChance,
+                    maxSpotsPerPlayer, maxSpotsTotal, allowRaidDenDimensions, blacklistedDimensions, shinySpotChance,
                     announceShinyGlobally, enableEmptySpots, emptySpotChance, enableMultipleRewardRolls,
                     minRewardRolls, maxRewardRolls, allowMultiplePokemonPerSpot, mixedRewardSpotChance,
                     pokemonEnabled, pokemonEncounterChance, defaultPokemonShinyChance, minPokemonLevel,

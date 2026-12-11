@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 
+import java.util.Optional;
+
 /**
  * Immutable server-side context for a validated rustling spot interaction.
  */
@@ -25,6 +27,18 @@ public record RustlingSpotInteractionEvent(
         boolean customSpot,
         RandomSource random
 ) {
+    public RustlingSpotOrigin origin() {
+        return spot.getOrigin();
+    }
+
+    public Optional<ResourceLocation> definitionId() {
+        return spot.getDefinitionId();
+    }
+
+    public Optional<ResourceLocation> sourceId() {
+        return spot.getSourceId();
+    }
+
     public static RustlingSpotInteractionEvent of(ServerPlayer player, ServerLevel level, RustlingSpot spot) {
         return new RustlingSpotInteractionEvent(
                 player,

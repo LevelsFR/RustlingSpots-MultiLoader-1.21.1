@@ -2,6 +2,7 @@ package net.levelscraft7.rustlingspots.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.levelscraft7.rustlingspots.spot.RustlingDimensionPolicy;
 
 import java.nio.file.Path;
 
@@ -20,6 +21,7 @@ public final class RustlingSpotsServerConfig {
 
     public static void load() {
         GENERAL = ConfigIO.loadOrCreate(PATH, General.defaults(), General.class);
+        RustlingDimensionPolicy.reload();
     }
 
     public static void save() {
@@ -28,6 +30,7 @@ public final class RustlingSpotsServerConfig {
         } catch (Exception e) {
             LOGGER.error("[Rustling Spots] Failed to save server config at {}", PATH, e);
         }
+        RustlingDimensionPolicy.reload();
     }
 
     public static final class General {
@@ -48,6 +51,7 @@ public final class RustlingSpotsServerConfig {
         public int max_spots_per_player = 8;
         public int max_spots_total = 64;
         public boolean allow_cobblemon_raid_den_dimensions = true;
+        public java.util.List<String> blacklisted_dimensions = new java.util.ArrayList<>();
         public double shiny_spot_chance = 0.0025D;
         public boolean announce_shiny_finds_globally = true;
         public boolean enable_empty_spots = true;

@@ -2,6 +2,10 @@ package net.levelscraft7.rustlingspots.spot;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 import dev.architectury.platform.Platform;
 import net.minecraft.core.BlockPos;
@@ -21,6 +25,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -796,6 +802,35 @@ public final class RustlingSpotFamilyConfigService {
         return Optional.empty();
     }
 
+    public static FamilyRejection diagnose(BlockState state, Level level, BlockPos pos) {
+        ensureLoaded();
+        boolean invalid = false;
+        boolean biomeRejected = false;
+        for (Map.Entry<RustlingSpotFamily, FamilyConfig> entry : CONFIGS.entrySet()) {
+            FamilyConfig config = entry.getValue();
+            if (!config.matchesBlocks(state, level, pos, entry.getKey())) {
+                continue;
+            }
+            if (!config.biomeConfigValid()) {
+                invalid = true;
+            } else if (!config.matchesBiome(level, pos)) {
+                biomeRejected = true;
+            } else {
+                return FamilyRejection.ELIGIBLE;
+            }
+        }
+        if (biomeRejected) return FamilyRejection.BIOME_REJECTED;
+        if (invalid) return FamilyRejection.INVALID_CONFIGURATION;
+        return FamilyRejection.SUPPORT_BLOCK_REJECTED;
+    }
+
+    public enum FamilyRejection {
+        ELIGIBLE,
+        SUPPORT_BLOCK_REJECTED,
+        BIOME_REJECTED,
+        INVALID_CONFIGURATION
+    }
+
     public static void ensureDefaultsExist() {
         createDefaults();
     }
@@ -832,7 +867,7 @@ public final class RustlingSpotFamilyConfigService {
                     List<String> biomeHints = family == RustlingSpotFamily.UNDERWATER
                             ? DEFAULT_BIOME_HINTS.getOrDefault(RustlingSpotFamily.WATER, List.of())
                             : DEFAULT_BIOME_HINTS.getOrDefault(family, List.of());
-                    TagFile file = new TagFile(false, biomeHints);
+                    TagFile file = new TagFile(2, false, biomeHints.isEmpty(), List.of());
                     Files.writeString(tagPath, GSON.toJson(file));
                 }
             }
@@ -844,16 +879,16 @@ public final class RustlingSpotFamilyConfigService {
     private static FamilyConfig readFamily(Path file, RustlingSpotFamily family) {
         try (Reader reader = Files.newBufferedReader(file)) {
             FamilyFile data = GSON.fromJson(reader, FamilyFile.class);
-            List<String> tagBiomeHints = readTagValues(family);
-            return FamilyConfig.from(data, tagBiomeHints);
+            return FamilyConfig.from(data, readBiomeConfig(family), family);
         } catch (IOException | JsonParseException e) {
             LOGGER.warn("Failed to read family config for {} from {}", family, file, e);
             return FamilyConfig.empty();
         }
     }
 
-    private record FamilyConfig(List<BlockMatcher> blockMatchers, List<BiomeMatcher> biomeMatchers) {
-        static FamilyConfig from(FamilyFile data, List<String> tagBiomeHints) {
+    private record FamilyConfig(List<BlockMatcher> blockMatchers, List<BiomeMatcher> biomeMatchers,
+                                boolean unrestrictedBiomes, boolean biomeConfigValid) {
+        static FamilyConfig from(FamilyFile data, BiomeConfig biomeConfig, RustlingSpotFamily family) {
             List<BlockMatcher> blocks = new ArrayList<>();
             if (data != null && data.surface_blocks != null) {
                 for (String raw : data.surface_blocks) {
@@ -865,26 +900,39 @@ public final class RustlingSpotFamilyConfigService {
             }
 
             List<BiomeMatcher> biomes = new ArrayList<>();
-            for (String raw : tagBiomeHints) {
+            if (!biomeConfig.valid()) {
+                return new FamilyConfig(blocks, List.of(), false, false);
+            }
+            List<String> values = BiomeRulePolicy.effectiveValues(defaultBiomeHints(family),
+                    biomeConfig.values(), biomeConfig.replace());
+            for (String raw : values) {
                 BiomeMatcher matcher = BiomeMatcher.parse(raw);
                 if (matcher != null) {
                     biomes.add(matcher);
                 }
             }
 
-            return new FamilyConfig(blocks, biomes);
+            return new FamilyConfig(blocks, biomes, biomeConfig.unrestricted(), true);
         }
 
         static FamilyConfig empty() {
-            return new FamilyConfig(List.of(), List.of());
+            return new FamilyConfig(List.of(), List.of(), false, false);
         }
 
         boolean matches(BlockState state, Level level, BlockPos pos, RustlingSpotFamily family) {
+            return biomeConfigValid && matchesBlocks(state, level, pos, family) && matchesBiome(level, pos);
+        }
+
+        boolean matchesBlocks(BlockState state, Level level, BlockPos pos, RustlingSpotFamily family) {
             if (family == RustlingSpotFamily.END && !level.dimension().equals(Level.END)) {
                 return false;
             }
             if (family == RustlingSpotFamily.GEODE
                     && (!level.dimension().equals(Level.OVERWORLD) || level.canSeeSkyFromBelowWater(pos.above()))) {
+                return false;
+            }
+            if (family == RustlingSpotFamily.FLYING
+                    && !SpotCandidateValidation.isFlyingSupport(state)) {
                 return false;
             }
 
@@ -899,11 +947,11 @@ public final class RustlingSpotFamilyConfigService {
                 }
             }
 
-            if (biomeMatchers.isEmpty()) {
-                return true;
-            }
+            return true;
+        }
 
-            return biomeMatchers.stream().anyMatch(matcher -> matcher.matches(level, pos));
+        boolean matchesBiome(Level level, BlockPos pos) {
+            return unrestrictedBiomes || biomeMatchers.stream().anyMatch(matcher -> matcher.matches(level, pos));
         }
     }
 
@@ -990,7 +1038,7 @@ public final class RustlingSpotFamilyConfigService {
         List<String> surface_blocks;
     }
 
-    private record TagFile(boolean replace, List<String> values) {
+    private record TagFile(int format_version, boolean replace, boolean unrestricted, List<String> values) {
     }
 
     private static String defaultFamilyJson(List<String> blocks) {
@@ -1018,21 +1066,132 @@ public final class RustlingSpotFamilyConfigService {
         return DEFAULT_FAMILIES.getOrDefault(family, "{}");
     }
 
-    private static List<String> readTagValues(RustlingSpotFamily family) {
+    private static BiomeConfig readBiomeConfig(RustlingSpotFamily family) {
         Path tagPath = BIOME_TAG_DIR.resolve(family.name().toLowerCase() + ".json");
         if (!Files.exists(tagPath)) {
-            return DEFAULT_BIOME_HINTS.getOrDefault(family, List.of());
+            List<String> builtIns = defaultBiomeHints(family);
+            return new BiomeConfig(List.of(), false, builtIns.isEmpty(), true);
         }
 
         try (Reader reader = Files.newBufferedReader(tagPath)) {
-            TagFile file = GSON.fromJson(reader, TagFile.class);
-            if (file != null && file.values != null) {
-                return new ArrayList<>(file.values);
+            JsonElement root = JsonParser.parseReader(reader);
+            if (root == null || !root.isJsonObject()) {
+                return invalidBiomeConfig(family, tagPath, "expected a JSON object");
             }
+            JsonObject object = root.getAsJsonObject();
+            boolean legacy = !object.has("format_version");
+            int version = legacy ? 1 : integerMember(object, "format_version", -1);
+            if (version != 1 && version != 2) {
+                return invalidBiomeConfig(family, tagPath, "unsupported format_version " + version);
+            }
+            JsonElement valuesElement = object.get("values");
+            if (valuesElement == null || !valuesElement.isJsonArray()) {
+                return invalidBiomeConfig(family, tagPath, "'values' must be a JSON array");
+            }
+            List<String> values = new ArrayList<>();
+            JsonArray valuesArray = valuesElement.getAsJsonArray();
+            boolean malformedEntry = false;
+            for (int index = 0; index < valuesArray.size(); index++) {
+                JsonElement item = valuesArray.get(index);
+                if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                    malformedEntry = true;
+                    LOGGER.warn("[Rustling Spots] Ignoring malformed biome entry {} at {}[{}]", family, tagPath, index);
+                    continue;
+                }
+                String raw = item.getAsString().trim();
+                if (BiomeMatcher.parse(raw) == null) {
+                    malformedEntry = true;
+                    LOGGER.warn("[Rustling Spots] Ignoring invalid biome id/tag '{}' for {} at {}", raw, family, tagPath);
+                    continue;
+                }
+                values.add(raw);
+            }
+
+            if (legacy) {
+                // Before v6.1, values replaced the built-in list regardless of the replace field.
+                BiomeRulePolicy.Migration migration = BiomeRulePolicy.migrateLegacy(values,
+                        valuesArray.size() > 0 || malformedEntry);
+                backupAndMigrate(tagPath, new TagFile(2, migration.replace(), migration.unrestricted(), migration.values()), family);
+                return new BiomeConfig(migration.values(), migration.replace(), migration.unrestricted(), true);
+            }
+
+            JsonElement replaceElement = object.get("replace");
+            JsonElement unrestrictedElement = object.get("unrestricted");
+            if (replaceElement == null || !replaceElement.isJsonPrimitive()
+                    || !replaceElement.getAsJsonPrimitive().isBoolean()) {
+                return invalidBiomeConfig(family, tagPath, "'replace' must be a boolean");
+            }
+            boolean replace = replaceElement.getAsBoolean();
+            boolean unrestricted = unrestrictedElement != null
+                    && unrestrictedElement.isJsonPrimitive()
+                    && unrestrictedElement.getAsJsonPrimitive().isBoolean()
+                    && unrestrictedElement.getAsBoolean();
+            if (unrestrictedElement != null && (!unrestrictedElement.isJsonPrimitive()
+                    || !unrestrictedElement.getAsJsonPrimitive().isBoolean())) {
+                return invalidBiomeConfig(family, tagPath, "'unrestricted' must be a boolean");
+            }
+            if (unrestricted && (replace || valuesArray.size() > 0)) {
+                return invalidBiomeConfig(family, tagPath, "'unrestricted' requires replace=false and an empty values array");
+            }
+            return new BiomeConfig(values, replace, unrestricted, true);
         } catch (IOException | JsonParseException e) {
-            LOGGER.warn("Failed to read biome tag config for {} from {}", family, tagPath, e);
+            LOGGER.warn("[Rustling Spots] Biome configuration for {} at {} is invalid; this family will be denied", family, tagPath, e);
+            return new BiomeConfig(List.of(), true, false, false);
         }
-        return DEFAULT_BIOME_HINTS.getOrDefault(family, List.of());
+    }
+
+    private static List<String> defaultBiomeHints(RustlingSpotFamily family) {
+        return family == RustlingSpotFamily.UNDERWATER
+                ? DEFAULT_BIOME_HINTS.getOrDefault(RustlingSpotFamily.WATER, List.of())
+                : DEFAULT_BIOME_HINTS.getOrDefault(family, List.of());
+    }
+
+    private static int integerMember(JsonObject object, String key, int fallback) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(element.getAsString());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static BiomeConfig invalidBiomeConfig(RustlingSpotFamily family, Path path, String reason) {
+        LOGGER.warn("[Rustling Spots] Invalid biome config for {} at {}: {}; this family will be denied", family, path, reason);
+        return new BiomeConfig(List.of(), true, false, false);
+    }
+
+    private static void backupAndMigrate(Path path, TagFile migrated, RustlingSpotFamily family) {
+        String base = path.getFileName() + ".v1.bak";
+        Path backup = path.resolveSibling(base);
+        int suffix = 2;
+        while (Files.exists(backup)) {
+            backup = path.resolveSibling(path.getFileName() + ".v1." + suffix + ".bak");
+            suffix++;
+        }
+        Path temporary = path.resolveSibling(path.getFileName() + ".v2.tmp");
+        try {
+            Files.copy(path, backup, StandardCopyOption.COPY_ATTRIBUTES);
+            Files.writeString(temporary, GSON.toJson(migrated));
+            try {
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+            LOGGER.info("[Rustling Spots] Migrated biome config for {} to format version 2; backup: {}", family, backup);
+        } catch (IOException e) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException cleanupException) {
+                e.addSuppressed(cleanupException);
+            }
+            LOGGER.warn("[Rustling Spots] Could not back up and migrate biome config for {} at {}; applying compatibility behavior for this session", family, path, e);
+        }
+    }
+
+    record BiomeConfig(List<String> values, boolean replace, boolean unrestricted, boolean valid) {
     }
 
 }

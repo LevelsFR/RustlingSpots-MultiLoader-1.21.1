@@ -957,54 +957,37 @@ public final class PokemonPoolService {
         }
 
         if (player == null || !RustlingSpotAddonApi.hasRewardWeightModifiers()) {
-            int totalWeight = candidates.stream().mapToInt(PokemonEntry::weight).sum();
-            if (totalWeight <= 0) {
+            int selected = WeightedRoll.selectIndex(random,
+                    candidates.stream().mapToInt(PokemonEntry::weight).toArray());
+            if (selected < 0) {
                 if (RustlingSpotsServerConfig.GENERAL.loggingEnabled()) {
                     LOGGER.debug("Configured Pokemon pool had no weight for family {} at {}", familyKey, spot.getPosition());
                 }
                 return PoolSelection.empty(context);
             }
-
-            int roll = random.nextInt(totalWeight);
-            int accumulator = 0;
-            for (PokemonEntry entry : candidates) {
-                accumulator += entry.weight();
-                if (roll < accumulator) {
-                    return new PoolSelection(entry, context, candidates.size());
-                }
-            }
-            return new PoolSelection(candidates.get(candidates.size() - 1), context, candidates.size());
+            return new PoolSelection(candidates.get(selected), context, candidates.size());
         }
 
         int[] weights = new int[candidates.size()];
-        long totalWeight = 0L;
         int weightedCount = 0;
         for (int index = 0; index < candidates.size(); index++) {
             PokemonEntry entry = candidates.get(index);
             int weight = RustlingSpotAddonApi.modifyRewardWeight(player, spot,
                     RustlingSpotRewardWeightEvent.Type.POKEMON, entry.species(), entry.weight());
             weights[index] = weight;
-            totalWeight += weight;
             if (weight > 0) {
                 weightedCount++;
             }
         }
-        if (totalWeight <= 0L) {
+        int selected = WeightedRoll.selectIndex(random, weights);
+        if (selected < 0) {
             if (RustlingSpotsServerConfig.GENERAL.loggingEnabled()) {
                 LOGGER.debug("Player reward modifiers left no Pokemon weight for family {} at {}", familyKey, spot.getPosition());
             }
             return PoolSelection.empty(context);
         }
 
-        long roll = WeightedRoll.nextLong(random, totalWeight);
-        long accumulator = 0L;
-        for (int index = 0; index < candidates.size(); index++) {
-            accumulator += weights[index];
-            if (roll < accumulator) {
-                return new PoolSelection(candidates.get(index), context, weightedCount);
-            }
-        }
-        return PoolSelection.empty(context);
+        return new PoolSelection(candidates.get(selected), context, weightedCount);
     }
 
     private static void ensureLoaded() {
@@ -1115,6 +1098,18 @@ public final class PokemonPoolService {
             species = speciesElement.getAsString();
         }
 
+        JsonElement weightElement = element.getAsJsonObject().get("weight");
+        if (weightElement != null && weightElement.isJsonPrimitive()
+                && weightElement.getAsJsonPrimitive().isNumber()) {
+            try {
+                new java.math.BigDecimal(weightElement.getAsString()).toBigIntegerExact();
+            } catch (NumberFormatException | ArithmeticException exception) {
+                warnPoolEntry(path.toString(), index, species,
+                        "fractional weights are unsupported; use a whole-number weight", "skipped");
+                return Optional.empty();
+            }
+        }
+
         try {
             PokemonEntryData data = GSON.fromJson(element, PokemonEntryData.class);
             if (data == null) {
@@ -1140,6 +1135,15 @@ public final class PokemonPoolService {
         }
         if (data.weight <= 0) {
             warnPoolEntry(path.toString(), index, data.species, "weight <= 0", "skipped");
+            return Optional.empty();
+        }
+        if ((data.min_level != null && (data.min_level < 1 || data.min_level > 100))
+                || (data.max_level != null && (data.max_level < 1 || data.max_level > 100))) {
+            warnPoolEntry(path.toString(), index, data.species, "level bounds must be between 1 and 100", "skipped");
+            return Optional.empty();
+        }
+        if (data.min_level != null && data.max_level != null && data.max_level < data.min_level) {
+            warnPoolEntry(path.toString(), index, data.species, "max_level is below min_level", "skipped");
             return Optional.empty();
         }
 
@@ -1171,17 +1175,8 @@ public final class PokemonPoolService {
             families.add(normalizeFamilyKey(familyTag));
         }
 
-        Integer minLevel = data.min_level != null ? Math.max(1, data.min_level) : null;
-        Integer maxLevel = data.max_level != null ? Math.max(1, data.max_level) : null;
-        if (data.min_level != null && data.min_level < 1) {
-            warnPoolEntry(path.toString(), index, species, "min_level < 1", "kept clamped");
-        }
-        if (data.max_level != null && data.max_level < 1) {
-            warnPoolEntry(path.toString(), index, species, "max_level < 1", "kept clamped");
-        }
-        if (minLevel != null && maxLevel != null && maxLevel < minLevel) {
-            warnPoolEntry(path.toString(), index, species, "max_level is below min_level", "kept with resolver bounds");
-        }
+        Integer minLevel = data.min_level;
+        Integer maxLevel = data.max_level;
         Boolean shiny = data.shiny;
         Double shinyChance = data.shinyChance;
         return Optional.of(new PokemonEntry(species, data.weight, minLevel, maxLevel, shiny, shinyChance,

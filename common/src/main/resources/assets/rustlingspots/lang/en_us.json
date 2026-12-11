@@ -85,6 +85,7 @@
   "message.rustlingspots.origin.end": "The End's resonance",
   "config.rustlingspots.family.end": "End spawn rate",
   "message.rustlingspots.origin.geode": "The geode's resonance",
-  "config.rustlingspots.family.geode": "Geode spawn rate"
+  "config.rustlingspots.family.geode": "Geode spawn rate",
+  "config.rustlingspots.option.blacklisted_dimensions": "Blacklisted dimensions (comma-separated)"
 
 }

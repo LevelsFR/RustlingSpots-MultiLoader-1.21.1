@@ -201,7 +201,8 @@ public class SpotSpawner {
                     .flatMap(CustomSpotDefinition::rewardChances)
                     .orElse(null);
             RustlingSpot spot = template.createSpot(id, level.dimension(), candidate, level.getGameTime(),
-                    variant, shiny, ambientSoundId, 0, null, false, 0.0D, true, rewardChances);
+                    variant, shiny, ambientSoundId, 0, null, false, 0.0D, true, rewardChances,
+                    template.renderShadow());
 
             RustlingSpotLifecycleService.add(level, spot);
 
@@ -482,6 +483,9 @@ public class SpotSpawner {
         for (int y = maxY; y >= minY; y--) {
             BlockPos groundPos = new BlockPos(x, y, z);
             BlockPos airPos = groundPos.above();
+            if (!SpotCandidateValidation.isWithinBuildHeight(level.getMinBuildHeight(), level.getMaxBuildHeight(), y, airPos.getY())) {
+                continue;
+            }
             if (!chunk.getBlockState(airPos).isAir()) {
                 continue;
             }
@@ -545,6 +549,10 @@ public class SpotSpawner {
 
         BlockPos airPos = new BlockPos(x, y, z);
         BlockPos groundPos = airPos.below();
+        if (!SpotCandidateValidation.isWithinBuildHeight(level.getMinBuildHeight(), level.getMaxBuildHeight(),
+                groundPos.getY(), airPos.getY())) {
+            return null;
+        }
 
         if (!chunk.getBlockState(airPos).isAir()) {
             return null;

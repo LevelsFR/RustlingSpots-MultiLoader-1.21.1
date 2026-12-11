@@ -2,19 +2,26 @@
 
 ## New
 
-- Addons can create spots at validated positions with custom definitions, lifetimes and source IDs, then query or remove them through the public API.
-- Addon lifecycle callbacks report creation, interaction, expiration and removal.
-- Custom definitions support an `external_only` mode, custom ambient sounds and the existing visual-family and particle systems.
-- Addons can choose spacing between spots sharing an event source and whether their spots despawn early when no players are nearby.
-- Custom definitions can override Pokémon and loot reward chances; addon callbacks can adjust Pokémon and item weights for each player.
-- Custom spot definitions can provide an optional translation key for their origin in Pokémon and loot reward messages.
-- Spot interactions are claimed once before callbacks and rewards, spectators cannot consume spots, and session runtime caches are cleared when a server stops.
+- Added a server-side `blacklisted_dimensions` setting for exact dimension IDs and `namespace:*` patterns, with a matching Cloth Config control.
+- Added a generic addon lifecycle API for creating, querying and removing spots with custom definitions, lifetimes and source IDs.
+- Added lifecycle events, event-specific spacing, optional early despawn, custom reward chances and per-player reward-weight modifiers.
+- Added stable spot-origin, definition and source accessors, plus a shared dimension-eligibility query for addons.
+- Added client-only custom particle renderer registration and the optional `render_shadow` definition field; spot identity and shadow metadata use native client synchronization.
+- Added the `external_only` custom-definition mode, custom visual effects and sounds, optional reward-origin translation keys, and configuration/admin lifecycle removal reasons.
 
 ## Changes
 
-- Existing datapack definitions remain natural-spawn definitions by default and keep their current behavior.
-- Event spacing checks honor the largest spacing already recorded for that source, and retained spots cannot be interacted with while their chunks are unloaded.
-- Fabric metadata now targets Minecraft 1.21.1 exactly.
+- Versioned built-in family biome rules: `replace: true` now uses only its configured list, while `replace: false` adds to the built-in list. Existing datapacks remain natural by default.
+- Legacy customized biome lists are backed up and migrated as replacements. Legacy empty lists retain their previous unrestricted behavior.
+- Event-created and natural spots use one dimension policy; explicit blacklist entries take priority over the Cobblemon Raid Dens allow option.
+- Weighted Pokémon, loot and spot selection use overflow-safe totals while retaining integer JSON weights.
+
+## Fixes
+
+- Enforced configured biome and support-block restrictions without reintroducing rejected families through hardcoded fallback classification.
+- Prevented natural Flying spots from using air, cave air or void air as support, and checked candidate positions against each dimension's build limits.
+- Improved pool validation so fractional or otherwise invalid entries are logged and skipped individually without replacing customized files.
+- Expanded `/rustlingspots debugspawn` results to identify dimension restrictions, family biome and support failures, air support, and invalid build-height candidates.
 
 # Rustling Spots v6.0
 

@@ -247,6 +247,7 @@ data/<namespace>/rustling_spots/spot_definitions/<name>.json
 | `id` | Yes | Full custom spot identifier. |
 | `display_name` | No | Readable name shown in messages and debug output. |
 | `reward_origin_translation_key` | No | Translation key for the spot's origin in Pokémon and loot reward messages. Missing or blank values use the visual family's origin. |
+| `render_shadow` | No | Whether the normal Rustling Spots ground shadow is rendered for this definition. Defaults to `true`. |
 | `visual_family` | No | Visual family used for rendering and fallback particles. If missing or invalid, the spot keeps the historical `grass` fallback. |
 | `spawn_mode` | No | `natural` (default) includes the definition in natural selection; `external_only` reserves it for addon-triggered creation. |
 | `ambient_sound` | No | Registered sound-event ID for the approach cue. Missing or unavailable IDs use the visual family's default sound. |
@@ -295,15 +296,22 @@ Valid examples:
 - `visual_family` is optional and accepts `grass`, `sand`, `water`, `underwater`, `snow`, `leaves`, `cave`, `geode`, `end`, `netherflamme`, `soulflame` or `flying`
 - `spawn_mode` is optional; omitted values keep the existing natural-spawn behavior
 - `ambient_sound` must refer to a sound event registered by Minecraft or a mod
+- `render_shadow` is optional and must be a boolean; omitted values keep the normal shadow
 - `reward_chances` is optional; `pokemon` and `loot` values are independently optional and must be between `0.0` and `1.0`
 - `dimensions` is optional
 - `particles` is optional
+
+The server's `blacklisted_dimensions` setting is applied after this definition's own dimension list. A blacklist match prevents both natural and addon-triggered creation in that dimension, including definitions with `spawn_mode: "external_only"`.
 
 ### Natural and external-only modes
 
 The default `natural` mode preserves the behavior of definitions made before v6.1. Set `spawn_mode` to `external_only` when an addon owns the trigger and should decide when and where the spot appears. The definition still provides its visual family, particles, Pokémon family and loot family. Addons create it through `RustlingSpotAddonApi.createSpot`; see the [Addon API guide](./addon-api-guide-en.md) and [external-only example datapack](../example_datapacks/external_only_spot_pack).
 
 For an addon-specific approach sound, set `ambient_sound` to a registered `SoundEvent` ID. The addon must register that event and provide client sound assets. The ID is sent through Rustling Spots' normal spot sync packet; clients without the event use the visual-family fallback.
+
+Set `render_shadow` to `false` when the definition supplies a different ground effect or should not use the standard shadow. The field is optional and defaults to `true`, so existing datapacks keep their current rendering.
+
+Built-in family rules in `config/rustlingspots/biome_tags/<family>.json` use format version 2. `replace: true` restricts the family to the listed biome IDs/tags; an empty list denies all biomes. `replace: false` adds the list to the built-in biomes. Existing non-empty legacy files are migrated as replacements, retaining their effective allowlist. The first backup uses `.v1.bak`; numbered suffixes such as `.v1.2.bak` are used if that backup already exists.
 
 Use `reward_chances` to override per-roll Pokémon attempts and loot fallback chances on a custom definition:
 

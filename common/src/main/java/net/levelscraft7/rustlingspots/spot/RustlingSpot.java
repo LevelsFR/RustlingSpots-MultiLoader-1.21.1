@@ -5,6 +5,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.levelscraft7.rustlingspots.api.RustlingSpotRewardChances;
+import net.levelscraft7.rustlingspots.api.RustlingSpotOrigin;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,7 @@ public final class RustlingSpot {
     private final boolean despawnWhenNoPlayers;
     private final RustlingSpotRewardChances rewardChances;
     private final String rewardOriginTranslationKey;
+    private final boolean renderShadow;
     private final AtomicBoolean interactionClaimed = new AtomicBoolean();
 
     public RustlingSpot(
@@ -104,7 +106,7 @@ public final class RustlingSpot {
     ) {
         this(id, dimension, position, family, pokemonFamily, lootFamily, spotId, customDisplayName, particles,
                 createdTick, ambientVariant, shiny, custom, ambientSoundId, lifetimeTicks, sourceId,
-                external, sameSourceSpacingBlocks, despawnWhenNoPlayers, rewardChances, null);
+                external, sameSourceSpacingBlocks, despawnWhenNoPlayers, rewardChances, null, true);
     }
 
     RustlingSpot(
@@ -130,6 +132,36 @@ public final class RustlingSpot {
             RustlingSpotRewardChances rewardChances,
             String rewardOriginTranslationKey
     ) {
+        this(id, dimension, position, family, pokemonFamily, lootFamily, spotId, customDisplayName, particles,
+                createdTick, ambientVariant, shiny, custom, ambientSoundId, lifetimeTicks, sourceId,
+                external, sameSourceSpacingBlocks, despawnWhenNoPlayers, rewardChances,
+                rewardOriginTranslationKey, true);
+    }
+
+    RustlingSpot(
+            UUID id,
+            ResourceKey<Level> dimension,
+            BlockPos position,
+            RustlingSpotFamily family,
+            String pokemonFamily,
+            String lootFamily,
+            ResourceLocation spotId,
+            String customDisplayName,
+            List<WeightedParticleReference> particles,
+            long createdTick,
+            int ambientVariant,
+            boolean shiny,
+            boolean custom,
+            ResourceLocation ambientSoundId,
+            int lifetimeTicks,
+            ResourceLocation sourceId,
+            boolean external,
+            double sameSourceSpacingBlocks,
+            boolean despawnWhenNoPlayers,
+            RustlingSpotRewardChances rewardChances,
+            String rewardOriginTranslationKey,
+            boolean renderShadow
+    ) {
         this.id = java.util.Objects.requireNonNull(id, "id");
         this.dimension = java.util.Objects.requireNonNull(dimension, "dimension");
         this.position = java.util.Objects.requireNonNull(position, "position").immutable();
@@ -151,6 +183,7 @@ public final class RustlingSpot {
         this.despawnWhenNoPlayers = despawnWhenNoPlayers;
         this.rewardChances = rewardChances;
         this.rewardOriginTranslationKey = rewardOriginTranslationKey;
+        this.renderShadow = renderShadow;
     }
 
     public UUID getId() {
@@ -179,6 +212,19 @@ public final class RustlingSpot {
 
     public ResourceLocation getSpotId() {
         return spotId;
+    }
+
+    /** Returns the custom datapack definition that created this spot, if any. */
+    public Optional<ResourceLocation> getDefinitionId() {
+        return custom ? Optional.of(spotId) : Optional.empty();
+    }
+
+    /** Returns the stable origin category used by addon integrations. */
+    public RustlingSpotOrigin getOrigin() {
+        if (external) {
+            return RustlingSpotOrigin.EXTERNAL;
+        }
+        return custom ? RustlingSpotOrigin.CUSTOM_NATURAL : RustlingSpotOrigin.BUILTIN_NATURAL;
     }
 
     public List<WeightedParticleReference> getParticles() {
@@ -224,6 +270,11 @@ public final class RustlingSpot {
 
     public boolean despawnWhenNoPlayers() {
         return despawnWhenNoPlayers;
+    }
+
+    /** Whether the normal Rustling Spots ground shadow is rendered for this spot. */
+    public boolean shouldRenderShadow() {
+        return renderShadow;
     }
 
     public Optional<RustlingSpotRewardChances> getRewardChances() {

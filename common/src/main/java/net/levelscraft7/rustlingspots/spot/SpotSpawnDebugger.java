@@ -40,8 +40,10 @@ public final class SpotSpawnDebugger {
         if (player.isSpectator()) {
             return Report.blocked("Player is spectator.", attempts, radius, minDistance);
         }
-        if (!CobblemonRaidDensCompat.shouldAllowSpots(level)) {
-            return Report.blocked("Rustling Spots is disabled in this dimension by the Cobblemon Raid Dens config.", attempts, radius, minDistance);
+        Optional<String> dimensionBlock = RustlingDimensionPolicy.blockedReason(level);
+        if (dimensionBlock.isPresent()) {
+            return Report.blocked("Rustling Spots is disabled in " + level.dimension().location() + ": "
+                    + dimensionBlock.get() + ".", attempts, radius, minDistance);
         }
         int maxTotal = RustlingSpotsServerConfig.GENERAL.maxSpotsTotal();
         if (RustlingSpotService.MANAGER.totalCount() >= maxTotal) {
@@ -117,9 +119,21 @@ public final class SpotSpawnDebugger {
         boolean hasCustomMatch = !CustomSpotDefinitionRegistry.matching(level, definitionPos, definitionBlock).isEmpty();
         Optional<SpotSpawnTemplate> selected = SpotSpawnSelectionService.resolve(level, definitionPos, definitionBlock, random);
         if (selected.isEmpty()) {
-            Reason reason = builtInFamily.isPresent() || hasCustomMatch
-                    ? Reason.SPAWN_RATE_ROLL_FAILED
-                    : Reason.NO_SPOT_DEFINITION;
+            Reason reason;
+            if (builtInFamily.isPresent()) {
+                reason = Reason.SPAWN_RATE_ROLL_FAILED;
+            } else if (hasCustomMatch) {
+                reason = Reason.NO_SPOT_DEFINITION;
+            } else if (definitionBlock.isAir()) {
+                reason = Reason.AIR_OR_VOID_SUPPORT;
+            } else {
+                reason = switch (RustlingSpotFamilyConfigService.diagnose(definitionBlock, level, definitionPos)) {
+                    case BIOME_REJECTED -> Reason.FAMILY_BIOME_REJECTED;
+                    case INVALID_CONFIGURATION -> Reason.INVALID_FAMILY_CONFIGURATION;
+                    case ELIGIBLE -> Reason.SPAWN_RATE_ROLL_FAILED;
+                    case SUPPORT_BLOCK_REJECTED -> Reason.SUPPORT_BLOCK_REJECTED;
+                };
+            }
             return new Attempt(attempt, candidate.pos(), reason,
                     "block=" + blockId(definitionBlock) + ", biome=" + biomeId(level, definitionPos)
                             + (candidate.detail().isBlank() ? "" : "; " + candidate.detail()));
@@ -216,6 +230,10 @@ public final class SpotSpawnDebugger {
 
         BlockPos airPos = new BlockPos(x, y, z);
         BlockPos groundPos = airPos.below();
+        if (!SpotCandidateValidation.isWithinBuildHeight(level.getMinBuildHeight(), level.getMaxBuildHeight(),
+                groundPos.getY(), airPos.getY())) {
+            return Candidate.rejected(Reason.HEIGHTMAP_OUT_OF_BOUNDS, "support/candidate outside dimension build limits; y=" + y);
+        }
         if (!chunk.getBlockState(airPos).isAir()) {
             return Candidate.rejected(Reason.SURFACE_AIR_BLOCKED, "airPos=" + posText(airPos));
         }
@@ -224,8 +242,7 @@ public final class SpotSpawnDebugger {
         if (RustlingSpotFamily.fromSurfaceBlock(groundState, level, groundPos).isPresent()) {
             return Candidate.found(airPos);
         }
-
-        return Candidate.rejected(Reason.NO_SURFACE_OR_CAVE_MATCH, "surface block=" + blockId(groundState));
+        return surfaceRejection(level, groundPos, groundState);
     }
 
     private static Candidate findAnyValidAirAboveConfiguredBlock(ServerLevel level, int x, int z) {
@@ -236,19 +253,44 @@ public final class SpotSpawnDebugger {
 
         int minY = level.getMinBuildHeight();
         int maxY = level.getMaxBuildHeight() - 2;
+        boolean sawAirSupport = false;
         for (int y = maxY; y >= minY; y--) {
             BlockPos groundPos = new BlockPos(x, y, z);
             BlockPos airPos = groundPos.above();
+            if (!SpotCandidateValidation.isWithinBuildHeight(level.getMinBuildHeight(), level.getMaxBuildHeight(), y, airPos.getY())) {
+                continue;
+            }
             if (!chunk.getBlockState(airPos).isAir()) {
                 continue;
             }
 
             BlockState groundState = chunk.getBlockState(groundPos);
+            if (groundState.isAir()) {
+                sawAirSupport = true;
+                continue;
+            }
             if (RustlingSpotFamily.fromSurfaceBlock(groundState, level, groundPos).isPresent()) {
                 return Candidate.found(airPos);
             }
         }
-        return Candidate.rejected(Reason.NO_SURFACE_OR_CAVE_MATCH, "no valid air above configured block");
+        if (sawAirSupport) {
+            return Candidate.rejected(Reason.AIR_OR_VOID_SUPPORT,
+                    "column has air/void support positions only; dimension=" + level.dimension().location());
+        }
+        return Candidate.rejected(Reason.NO_SURFACE_OR_CAVE_MATCH, "no valid air above a configured support block in dimension "
+                + level.dimension().location());
+    }
+
+    private static Candidate surfaceRejection(ServerLevel level, BlockPos supportPos, BlockState supportState) {
+        Reason reason = supportState.isAir() ? Reason.AIR_OR_VOID_SUPPORT
+                : switch (RustlingSpotFamilyConfigService.diagnose(supportState, level, supportPos)) {
+                    case BIOME_REJECTED -> Reason.FAMILY_BIOME_REJECTED;
+                    case INVALID_CONFIGURATION -> Reason.INVALID_FAMILY_CONFIGURATION;
+                    case ELIGIBLE -> Reason.SPAWN_RATE_ROLL_FAILED;
+                    case SUPPORT_BLOCK_REJECTED -> Reason.NO_NATURAL_DEFINITION;
+                };
+        return Candidate.rejected(reason, "dimension=" + level.dimension().location() + ", support=" + posText(supportPos)
+                + ", block=" + blockId(supportState) + ", biome=" + biomeId(level, supportPos));
     }
 
     private static LevelChunk getLoadedChunk(ServerLevel level, int blockX, int blockZ) {
@@ -309,6 +351,11 @@ public final class SpotSpawnDebugger {
         HEIGHTMAP_OUT_OF_BOUNDS("heightmap out of bounds"),
         SURFACE_AIR_BLOCKED("surface air blocked"),
         NO_SURFACE_OR_CAVE_MATCH("no matching surface/cave column"),
+        AIR_OR_VOID_SUPPORT("air or void used as support"),
+        FAMILY_BIOME_REJECTED("family biome rejected"),
+        SUPPORT_BLOCK_REJECTED("supporting block rejected"),
+        INVALID_FAMILY_CONFIGURATION("invalid family configuration"),
+        NO_NATURAL_DEFINITION("no eligible natural spot definition"),
         OUTSIDE_DISTANCE_BAND("outside distance band"),
         SPOT_ALREADY_IN_CHUNK("spot already in chunk"),
         NO_SPOT_DEFINITION("no matching spot definition"),

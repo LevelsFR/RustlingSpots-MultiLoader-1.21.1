@@ -247,6 +247,7 @@ data/<namespace>/rustling_spots/spot_definitions/<nom>.json
 | `id` | Oui | Identifiant complet du custom spot. |
 | `display_name` | Non | Nom lisible affiche dans les messages et commandes de debug. |
 | `reward_origin_translation_key` | Non | Clé de traduction de l'origine dans les messages de récompense Pokémon et loot. Sans valeur ou si vide, l'origine de la famille visuelle est utilisée. |
+| `render_shadow` | Non | Indique si l'ombre au sol normale de Rustling Spots est affichée. Vaut `true` par défaut. |
 | `visual_family` | Non | Famille visuelle utilisee pour le rendu et les particules de fallback. Si absent ou invalide, le spot garde le fallback historique `grass`. |
 | `spawn_mode` | Non | `natural` (defaut) ajoute la definition a la selection naturelle; `external_only` reserve sa creation aux addons. |
 | `ambient_sound` | Non | Identifiant d'un evenement sonore enregistre pour le son d'approche. Sans identifiant disponible, le son par defaut de la famille visuelle est utilise. |
@@ -295,8 +296,11 @@ Exemples valides :
 - `visual_family` est optionnel et accepte `grass`, `sand`, `water`, `underwater`, `snow`, `leaves`, `cave`, `geode`, `end`, `netherflamme`, `soulflame` ou `flying`
 - `dimensions` est optionnel
 - `particles` est optionnel
+
+Le réglage serveur `blacklisted_dimensions` s'applique après la liste de dimensions de cette définition. Une dimension exclue empêche la création naturelle et la création par addon, y compris pour `spawn_mode: "external_only"`.
 - `spawn_mode` est optionnel; sans ce champ, le comportement naturel existant est conserve
 - `ambient_sound` doit identifier un evenement sonore enregistre par Minecraft ou un mod
+- `render_shadow` est optionnel et doit être un booléen; sans champ, l'ombre normale est conservée
 - `reward_chances` est optionnel; `pokemon` et `loot` sont des valeurs facultatives entre `0.0` et `1.0`
 
 ### Modes natural et external-only
@@ -304,6 +308,10 @@ Exemples valides :
 Le mode `natural`, utilise par defaut, conserve le comportement des definitions creees avant la v6.1. Utilisez `spawn_mode: "external_only"` lorsqu'un addon controle le declencheur et doit choisir quand et ou le spot apparait. La definition fournit toujours sa famille visuelle, ses particules et ses familles Pokemon et loot. L'addon le cree avec `RustlingSpotAddonApi.createSpot`; consultez le [guide de l'API Addon](./addon-api-guide-fr.md) et le [datapack external-only d'exemple](../example_datapacks/external_only_spot_pack).
 
 Pour un son d'approche propre a l'addon, utilisez `ambient_sound` avec l'identifiant d'un `SoundEvent` enregistre. L'addon doit enregistrer cet evenement et fournir les ressources sonores client. L'identifiant utilise le paquet de synchronisation normal de Rustling Spots; les clients sans cet evenement utilisent le son de fallback de la famille visuelle.
+
+Passez `render_shadow` à `false` si la définition fournit un autre effet au sol ou ne doit pas afficher l'ombre standard. Le champ reste facultatif et vaut `true` par défaut, donc les datapacks existants conservent leur rendu actuel.
+
+Les règles de biome des familles intégrées dans `config/rustlingspots/biome_tags/<family>.json` utilisent le format version 2. `replace: true` limite la famille aux IDs/tags indiqués; une liste vide n'autorise aucun biome. `replace: false` ajoute les valeurs aux biomes intégrés. Les anciens fichiers non vides sont migrés en remplacement afin de conserver leur liste autorisée. La première sauvegarde porte le suffixe `.v1.bak`; si elle existe déjà, des suffixes numérotés comme `.v1.2.bak` sont utilisés.
 
 Utilisez `reward_chances` pour remplacer les probabilites par tentative d'apparition Pokemon et de fallback loot :
 

@@ -31,6 +31,11 @@ public final class SpotSpawnSelectionService {
             return Optional.empty();
         }
 
+        candidates.removeIf(candidate -> candidate.weight() <= 0);
+        if (candidates.isEmpty()) {
+            return Optional.empty();
+        }
+
         int highestPriority = candidates.stream()
                 .mapToInt(SpotSpawnTemplate::priority)
                 .max()
@@ -40,20 +45,12 @@ public final class SpotSpawnSelectionService {
                 .filter(candidate -> candidate.priority() == highestPriority)
                 .toList();
 
-        int totalWeight = filtered.stream().mapToInt(SpotSpawnTemplate::weight).sum();
-        if (totalWeight <= 0) {
+        int selected = WeightedRoll.selectIndex(random,
+                filtered.stream().mapToInt(SpotSpawnTemplate::weight).toArray());
+        if (selected < 0) {
             return Optional.empty();
         }
-
-        int roll = random.nextInt(totalWeight);
-        int cursor = 0;
-        for (SpotSpawnTemplate candidate : filtered) {
-            cursor += candidate.weight();
-            if (roll < cursor) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.of(filtered.get(filtered.size() - 1));
+        return Optional.of(filtered.get(selected));
     }
 
     public static Optional<SpotSpawnTemplate> resolveCommandTarget(String input) {

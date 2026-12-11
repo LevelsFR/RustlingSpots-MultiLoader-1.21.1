@@ -33,6 +33,8 @@ public record RustlingSpotLifecycleEvent(
         INTERACTION,
         EXPIRED,
         ADDON,
-        CLEANUP
+        CLEANUP,
+        ADMINISTRATIVE,
+        CONFIGURATION
     }
 }
