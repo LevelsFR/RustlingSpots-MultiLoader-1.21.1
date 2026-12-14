@@ -321,11 +321,11 @@ Use `reward_chances` to override per-roll Pokémon attempts and loot fallback ch
 
 Each field can be omitted to retain the current server default. Definitions without this object preserve their existing reward behavior.
 
-Set `reward_origin_translation_key` to an addon translation key when the reward message should name a custom origin instead of the visual family. The addon's client language file `assets/exampleaddon/lang/en_us.json` can define it like this.
+Set `reward_origin_translation_key` to an addon translation key when the reward message should name a custom origin instead of the visual family. The addon's client language file `assets/exampleaddon/lang/en_us.json` can define it like this. Keep the name in its natural casing for use within a sentence; Rustling Spots capitalizes its first grapheme when the localized template starts a sentence with it.
 
 ```json
 {
-  "message.exampleaddon.reward_origin.swamp": "The swamp's hidden spot"
+  "message.exampleaddon.reward_origin.swamp": "the swamp's hidden spot"
 }
 ```
 

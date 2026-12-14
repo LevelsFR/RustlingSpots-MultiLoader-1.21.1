@@ -77,6 +77,7 @@ public final class RustlingMessages {
         }
         String key = spot.getRewardOriginTranslationKey()
                 .orElseGet(() -> ORIGIN_KEY_PREFIX + spot.getFamily().serializedName());
+        // Keep origin names translatable; clients apply capitalization in their own language.
         return Component.translatable(key);
     }
 

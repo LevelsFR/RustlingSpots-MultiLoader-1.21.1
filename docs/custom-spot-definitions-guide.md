@@ -321,11 +321,11 @@ Utilisez `reward_chances` pour remplacer les probabilites par tentative d'appari
 
 Chaque champ peut etre omis pour conserver la valeur serveur actuelle. Les definitions sans cet objet gardent leur comportement de recompense existant.
 
-Utilisez `reward_origin_translation_key` pour nommer une origine propre à l'addon dans les messages de récompense, au lieu de reprendre la famille visuelle. Le fichier de langue client `assets/exampleaddon/lang/fr_fr.json` de l'addon peut définir la clé ainsi.
+Utilisez `reward_origin_translation_key` pour nommer une origine propre à l'addon dans les messages de récompense, au lieu de reprendre la famille visuelle. Le fichier de langue client `assets/exampleaddon/lang/fr_fr.json` de l'addon peut définir la clé ainsi. Écrivez le nom dans sa casse naturelle au milieu d'une phrase; le client met une majuscule à son initiale lorsque le modèle traduit commence une phrase par ce nom.
 
 ```json
 {
-  "message.exampleaddon.reward_origin.swamp": "Le spot caché du marais"
+  "message.exampleaddon.reward_origin.swamp": "le spot caché du marais"
 }
 ```
 

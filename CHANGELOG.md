@@ -1,3 +1,9 @@
+# Rustling Spots v6.1.1
+
+## Fixes
+
+- Contextually capitalized translated spot names at sentence starts for native and addon-defined spots, while preserving in-sentence casing and existing addon APIs.
+
 # Rustling Spots v6.1
 
 ## New

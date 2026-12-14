@@ -176,13 +176,13 @@ La vue client immuable fournit l'UUID, la position, la famille visuelle, l'ident
 
 L'identité du spot et l'option d'ombre transitent par les paquets de création et de snapshot existants. Utilisez des builds de développement Rustling Spots 6.1 correspondants sur le serveur et les clients pendant ces essais.
 
-`reward_origin_translation_key` est une chaîne facultative qui remplace l'origine dans les messages de récompense Pokémon et butin, pour une ou plusieurs récompenses. Si le champ est absent ou vide, les messages utilisent la famille visuelle comme auparavant. La clé est accessible via `CustomSpotDefinition.rewardOriginTranslationKey()` et `RustlingSpot.getRewardOriginTranslationKey()`.
+`reward_origin_translation_key` est une chaîne facultative qui remplace l'origine dans les messages de récompense Pokémon et butin, pour une ou plusieurs récompenses. Si le champ est absent ou vide, les messages utilisent la famille visuelle comme auparavant. La clé est accessible via `CustomSpotDefinition.rewardOriginTranslationKey()` et `RustlingSpot.getRewardOriginTranslationKey()`. Gardez la casse naturelle du nom au milieu d'une phrase; le client met une majuscule à son initiale lorsque le message traduit débute par ce nom.
 
 Fournissez cette clé dans les fichiers de langue client de l'addon ou d'un pack de ressources, par exemple dans `assets/exampleaddon/lang/fr_fr.json`. La valeur est le nom de l'origine avec son article si nécessaire. Les phrases existantes peuvent la placer en début ou au milieu de phrase.
 
 ```json
 {
-  "message.exampleaddon.reward_origin.festival": "Le spot du festival"
+  "message.exampleaddon.reward_origin.festival": "le spot du festival"
 }
 ```
 

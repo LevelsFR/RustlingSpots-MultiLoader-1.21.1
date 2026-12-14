@@ -176,13 +176,13 @@ The immutable client view includes the spot UUID, position, visual family, custo
 
 Spot identity and shadow metadata are carried by the existing spawn and snapshot payloads. Use matching Rustling Spots 6.1 development builds on the server and clients while testing this packet revision.
 
-`reward_origin_translation_key` is an optional string that overrides the origin in Pokémon and loot reward messages, for both single and multiple rewards. An omitted or blank field keeps the visual family's existing origin. Read the key through `CustomSpotDefinition.rewardOriginTranslationKey()` or `RustlingSpot.getRewardOriginTranslationKey()`.
+`reward_origin_translation_key` is an optional string that overrides the origin in Pokémon and loot reward messages, for both single and multiple rewards. An omitted or blank field keeps the visual family's existing origin. Read the key through `CustomSpotDefinition.rewardOriginTranslationKey()` or `RustlingSpot.getRewardOriginTranslationKey()`. Keep the translated name in its natural casing for sentence-internal use; clients capitalize its first grapheme when the localized message starts a sentence with it.
 
 Supply the key in the addon's client language files or in a resource pack, for example in `assets/exampleaddon/lang/en_us.json`. The value is the origin's name, including an article where appropriate. Existing templates can place it at the start or in the middle of a sentence.
 
 ```json
 {
-  "message.exampleaddon.reward_origin.festival": "The festival spot"
+  "message.exampleaddon.reward_origin.festival": "the festival spot"
 }
 ```
 

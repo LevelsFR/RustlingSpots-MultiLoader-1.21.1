@@ -2,12 +2,16 @@ package net.levelscraft7.rustlingspots.client;
 
 import net.levelscraft7.rustlingspots.config.RustlingSpotsServerConfig;
 import net.levelscraft7.rustlingspots.neoforge.registry.RustlingParticleTypes;
+import net.levelscraft7.rustlingspots.spot.RustlingMessageCapitalizer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,6 +28,13 @@ public final class RustlingClientEvents {
         modBus.addListener(RustlingParticleProviderRegistrar::register);
         modBus.addListener(RustlingParticleResourceValidator::register);
         modBus.addListener(RustlingClientEvents::onParticleAtlasStitched);
+        NeoForge.EVENT_BUS.addListener(RustlingClientEvents::onSystemMessageReceived);
+    }
+
+    private static void onSystemMessageReceived(ClientChatReceivedEvent.System event) {
+        event.setMessage(RustlingMessageCapitalizer.capitalizeSpotNameAtSentenceStart(
+                event.getMessage(), Minecraft.getInstance().options.languageCode
+        ));
     }
 
     @SuppressWarnings("deprecation")

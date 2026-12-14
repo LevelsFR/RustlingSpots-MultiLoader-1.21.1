@@ -1,6 +1,7 @@
 package net.levelscraft7.rustlingspots.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
@@ -19,6 +20,8 @@ import net.levelscraft7.rustlingspots.network.packet.RustlingSpotRemovePacket;
 import net.levelscraft7.rustlingspots.network.packet.RustlingSpotSpawnPacket;
 import net.levelscraft7.rustlingspots.network.packet.RustlingSpotSyncPacket;
 import net.levelscraft7.rustlingspots.registry.RustlingParticleTypes;
+import net.levelscraft7.rustlingspots.spot.RustlingMessageCapitalizer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -39,6 +42,11 @@ public final class RustlingSpotsFabricClient implements ClientModInitializer {
                 RustlingSpotsFabricClient::syncRewardMessagePreference
         );
         RustlingSpotClientHandler.bootstrap();
+        ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) ->
+                RustlingMessageCapitalizer.capitalizeSpotNameAtSentenceStart(
+                        message, Minecraft.getInstance().options.languageCode
+                )
+        );
         registerParticleFactories();
         registerClientReceivers();
         registerParticleTextureValidator();
