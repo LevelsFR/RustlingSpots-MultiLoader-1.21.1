@@ -41,9 +41,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RustlingSpotFamilyConfigService {
     private static final Logger LOGGER = LoggerFactory.getLogger(RustlingSpotFamilyConfigService.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path BASE = Platform.getConfigFolder().resolve("rustlingspots");
-    private static final Path FAMILY_DIR = BASE.resolve("families");
-    private static final Path BIOME_TAG_DIR = BASE.resolve("biome_tags");
+    private static final class ConfigPaths {
+        private static final Path BASE = Platform.getConfigFolder().resolve("rustlingspots");
+        private static final Path FAMILY_DIR = BASE.resolve("families");
+        private static final Path BIOME_TAG_DIR = BASE.resolve("biome_tags");
+    }
     private static final AtomicBoolean LOADED = new AtomicBoolean(false);
     private static final Map<RustlingSpotFamily, FamilyConfig> CONFIGS = new EnumMap<>(RustlingSpotFamily.class);
 
@@ -848,21 +850,21 @@ public final class RustlingSpotFamilyConfigService {
         createDefaults();
         CONFIGS.clear();
         for (RustlingSpotFamily family : RustlingSpotFamily.values()) {
-            Path file = FAMILY_DIR.resolve(family.name().toLowerCase() + ".json");
+            Path file = ConfigPaths.FAMILY_DIR.resolve(family.name().toLowerCase() + ".json");
             CONFIGS.put(family, readFamily(file, family));
         }
     }
 
     private static void createDefaults() {
         try {
-            Files.createDirectories(FAMILY_DIR);
-            Files.createDirectories(BIOME_TAG_DIR);
+            Files.createDirectories(ConfigPaths.FAMILY_DIR);
+            Files.createDirectories(ConfigPaths.BIOME_TAG_DIR);
             for (RustlingSpotFamily family : RustlingSpotFamily.values()) {
-                Path path = FAMILY_DIR.resolve(family.name().toLowerCase() + ".json");
+                Path path = ConfigPaths.FAMILY_DIR.resolve(family.name().toLowerCase() + ".json");
                 if (Files.notExists(path)) {
                     Files.writeString(path, defaultFamilyJsonFor(family));
                 }
-                Path tagPath = BIOME_TAG_DIR.resolve(family.name().toLowerCase() + ".json");
+                Path tagPath = ConfigPaths.BIOME_TAG_DIR.resolve(family.name().toLowerCase() + ".json");
                 if (Files.notExists(tagPath)) {
                     List<String> biomeHints = family == RustlingSpotFamily.UNDERWATER
                             ? DEFAULT_BIOME_HINTS.getOrDefault(RustlingSpotFamily.WATER, List.of())
@@ -1067,14 +1069,21 @@ public final class RustlingSpotFamilyConfigService {
     }
 
     private static BiomeConfig readBiomeConfig(RustlingSpotFamily family) {
-        Path tagPath = BIOME_TAG_DIR.resolve(family.name().toLowerCase() + ".json");
+        Path tagPath = ConfigPaths.BIOME_TAG_DIR.resolve(family.name().toLowerCase() + ".json");
         if (!Files.exists(tagPath)) {
             List<String> builtIns = defaultBiomeHints(family);
             return new BiomeConfig(List.of(), false, builtIns.isEmpty(), true);
         }
 
-        try (Reader reader = Files.newBufferedReader(tagPath)) {
-            JsonElement root = JsonParser.parseReader(reader);
+        return readBiomeConfig(family, tagPath);
+    }
+
+    static BiomeConfig readBiomeConfig(RustlingSpotFamily family, Path tagPath) {
+        try {
+            JsonElement root;
+            try (Reader reader = Files.newBufferedReader(tagPath)) {
+                root = JsonParser.parseReader(reader);
+            }
             if (root == null || !root.isJsonObject()) {
                 return invalidBiomeConfig(family, tagPath, "expected a JSON object");
             }

@@ -1,3 +1,9 @@
+# Rustling Spots v6.1.2
+
+## Fixes
+
+- Closed biome configuration readers before migrating legacy files, fixing Windows access-denied errors while preserving backups.
+
 # Rustling Spots v6.1.1
 
 ## Fixes
